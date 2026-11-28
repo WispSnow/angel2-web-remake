@@ -116,6 +116,12 @@ export class AudioManager {
       capture: true,
       signal: this.events.signal,
     });
+    // 調試場景直接開網址、開新分頁或重新整理時沒有帶進來的手勢，只用鍵盤推進劇情也要能
+    // 解鎖，否則整段都是無語音頁。`Esc` 與瀏覽器保留的快捷鍵不算使用者啟用，這時
+    // `resume()` 只會一直等，所以先問瀏覽器這一下算不算。
+    root.ownerDocument.addEventListener("keydown", () => {
+      if (!this.unlocked && navigator.userActivation?.isActive !== false) this.unlock();
+    }, { capture: true, signal: this.events.signal });
     root.addEventListener("click", (event) => {
       if ((event.target as Element).closest("button,[data-testid=tactical-minimap]")) {
         this.playEffect(ASSETS.audio.confirm, 0.22, "key");

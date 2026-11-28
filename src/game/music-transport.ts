@@ -2,6 +2,7 @@ import {
   buildIntroLoopMusicSchedule,
   buildLoopMusicSchedule,
 } from "./music-schedule";
+import { ContextSuspension } from "./audio-context-suspension";
 import { loadEncodedMusic, releaseEncodedMusic } from "./music-resource-cache";
 import { probePresentation, trackPresentationWork } from "./presentation-probe";
 
@@ -73,6 +74,7 @@ const DECODER_SEAM_CROSSFADE_SECONDS = 256 / 44_100;
 
 export class MusicTransport {
   private context?: AudioContext;
+  private suspension?: ContextSuspension;
   private masterGain?: GainNode;
   private gain: number;
   private unlocked = false;
@@ -155,13 +157,13 @@ export class MusicTransport {
 
   unlock(): void {
     this.unlocked = true;
-    const context = this.ensureContext();
+    const suspension = this.contextSuspension();
     // resume() is invoked synchronously from the user gesture. Loading and
     // decoding may finish later without losing the browser activation grant.
-    void context.resume().then(() => {
+    void suspension.request("running").then(() => {
       if (this.suspended) {
         if (this.desired) this.prime(this.desired);
-        return context.suspend();
+        return suspension.request("suspended");
       }
       const desired = this.desired;
       if (desired) void this.schedule(desired, this.requestSequence);
@@ -172,13 +174,13 @@ export class MusicTransport {
 
   setSuspended(suspended: boolean): void {
     this.suspended = suspended;
-    const context = this.context;
-    if (!context || !this.unlocked) return;
+    if (!this.context || !this.unlocked) return;
+    const suspension = this.contextSuspension();
     if (suspended) {
-      void context.suspend().then(() => this.updateState({ playing: this.active !== undefined }))
+      void suspension.request("suspended").then(() => this.updateState({ playing: this.active !== undefined }))
         .catch((error: unknown) => this.updateState({ error: this.errorMessage(error) }));
     } else {
-      void context.resume().then(() => {
+      void suspension.request("running").then(() => {
         const desired = this.desired;
         if (desired && !this.active) void this.schedule(desired, this.requestSequence);
         this.updateState({ playing: this.active !== undefined });
@@ -210,6 +212,12 @@ export class MusicTransport {
     this.context = context;
     this.masterGain = masterGain;
     return context;
+  }
+
+  /** Pause and resume go through one queue per context (see `ContextSuspension`). */
+  private contextSuspension(): ContextSuspension {
+    this.suspension ??= new ContextSuspension(this.ensureContext());
+    return this.suspension;
   }
 
   /**

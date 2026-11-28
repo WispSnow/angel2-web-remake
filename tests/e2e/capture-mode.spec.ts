@@ -169,6 +169,50 @@ test("in-scene directives open a host panel or select a unit before the ready ga
   await expect(page.locator(".debug-load-error")).toContainText("妮雅");
 });
 
+test("closing a host menu opened by open= brings the sound back", async ({ page }) => {
+  // `open=` 交接準備門時在同一個工作裡先恢復再暫停。Chrome 在 resume() 還沒完成時收到
+  // suspend() 會讓上下文顯示 running、時鐘卻不再走，實錄的 K05、K15、F9 因此整段無聲。
+  await page.addInitScript(() => {
+    const contexts: AudioContext[] = [];
+    Object.assign(window, { __captureAudioContexts: contexts });
+    const Native = window.AudioContext;
+    window.AudioContext = class extends Native {
+      constructor(...options: ConstructorParameters<typeof AudioContext>) {
+        super(...options);
+        contexts.push(this);
+      }
+    };
+  });
+  /** 每個上下文的狀態與 300 ms 內時鐘有沒有走。 */
+  const audioClocks = () => page.evaluate(async () => {
+    const contexts = (window as unknown as { __captureAudioContexts: AudioContext[] }).__captureAudioContexts;
+    const before = contexts.map(({ currentTime }) => currentTime);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    return contexts.map((context, index) => ({
+      state: context.state,
+      advancing: context.currentTime > (before[index] ?? 0),
+    }));
+  });
+  const frozen = (clocks: Awaited<ReturnType<typeof audioClocks>>) =>
+    clocks.filter(({ state, advancing }) => state === "running" && !advancing);
+
+  await page.goto("/?debugScenario=stage-01-player&capture=1&voice=max&open=settings");
+  await waitForCaptureReady(page);
+  await page.evaluate(() => window.__ANGEL2_CAPTURE__?.start());
+  // 選單開著：音樂、音效、語音照暫停掛起。
+  const paused = await audioClocks();
+  expect(frozen(paused)).toEqual([]);
+  expect(paused.filter(({ state }) => state === "suspended").length).toBeGreaterThanOrEqual(3);
+
+  await page.keyboard.press("p");
+  await expect.poll(async () => (await captureEvents(page)).some(({ type, menu }) =>
+    type === "menu-close" && menu === "host-menu")).toBe(true);
+  await expect.poll(async () => {
+    const resumed = await audioClocks();
+    return { frozen: frozen(resumed).length, advancing: resumed.filter(({ advancing }) => advancing).length };
+  }).toEqual({ frozen: 0, advancing: paused.length });
+});
+
 test("the technique lab plays a URL sequence after start and finishes on sequence-end", async ({ page }) => {
   await page.goto("/technique-lab.html?capture=1&art=original&preset=example&sequence=1F,1H&autoplay=1&until=sequence-end");
   await waitForCaptureReady(page);

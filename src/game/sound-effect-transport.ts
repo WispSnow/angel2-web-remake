@@ -1,3 +1,4 @@
+import { ContextSuspension } from "./audio-context-suspension";
 import { soundEffectBufferBank, type SoundEffectBufferBank } from "./sound-effect-cache";
 
 export interface SoundEffectTransportState {
@@ -23,6 +24,7 @@ const VOLUME_RAMP_SECONDS = 0.015;
 
 export class SoundEffectTransport {
   private context?: AudioContext;
+  private suspension?: ContextSuspension;
   private masterGain?: GainNode;
   private gain: number;
   private unlocked = false;
@@ -42,9 +44,9 @@ export class SoundEffectTransport {
 
   unlock(): void {
     this.unlocked = true;
-    const context = this.ensureContext();
-    void context.resume().then(() => {
-      if (this.suspended) return context.suspend();
+    const suspension = this.contextSuspension();
+    void suspension.request("running").then(() => {
+      if (this.suspended) return suspension.request("suspended");
       this.error = undefined;
       this.emitState();
     }).catch((error: unknown) => {
@@ -58,8 +60,7 @@ export class SoundEffectTransport {
     this.suspended = suspended;
     const context = this.context;
     if (!context || !this.unlocked) return;
-    const change = suspended ? context.suspend() : context.resume();
-    void change.then(() => {
+    void this.contextSuspension().request(suspended ? "suspended" : "running").then(() => {
       this.error = undefined;
       this.emitState();
     }).catch((error: unknown) => {
@@ -169,6 +170,12 @@ export class SoundEffectTransport {
     this.context = context;
     this.masterGain = masterGain;
     return context;
+  }
+
+  /** Pause and resume go through one queue per context (see `ContextSuspension`). */
+  private contextSuspension(): ContextSuspension {
+    this.suspension ??= new ContextSuspension(this.ensureContext());
+    return this.suspension;
   }
 
   private emitState(): void {

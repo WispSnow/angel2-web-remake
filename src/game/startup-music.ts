@@ -3,6 +3,7 @@ import {
   ORCHESTRAL_TRANSITION_FADE_SECONDS,
   startupRemixUrls,
 } from "./content/music-remix";
+import { ContextSuspension } from "./audio-context-suspension";
 import { discardEncodedMusic, loadEncodedMusic, releaseEncodedMusic } from "./music-resource-cache";
 import type { MusicStyle } from "./preferences";
 
@@ -76,6 +77,7 @@ export async function prepareStartupMusic(
   fetchRemixes: FetchStartupRemixes,
 ): Promise<PreparedStartupMusic> {
   const context = new AudioContext({ latencyHint: "playback" });
+  const suspension = new ContextSuspension(context);
   try {
     const [intro, title] = await Promise.all([
       decodeCachedMusic(context, STARTUP_ASSETS.audio.intro),
@@ -194,8 +196,8 @@ export async function prepareStartupMusic(
       unlock: async () => {
         if (disposed) throw new Error("開場音樂已經關閉。");
         unlocked = true;
-        await context.resume();
-        if (paused) await context.suspend();
+        await suspension.request("running");
+        if (paused) await suspension.request("suspended");
         if (paused) return;
         if (context.state !== "running") throw new Error("瀏覽器未允許播放開場音樂。");
       },
@@ -255,8 +257,8 @@ export async function prepareStartupMusic(
       setPaused: (nextPaused) => {
         paused = nextPaused;
         if (disposed) return;
-        if (paused) changePlayback(context.suspend());
-        else if (unlocked) changePlayback(context.resume());
+        if (paused) changePlayback(suspension.request("suspended"));
+        else if (unlocked) changePlayback(suspension.request("running"));
       },
       dispose: () => {
         if (disposed) return;

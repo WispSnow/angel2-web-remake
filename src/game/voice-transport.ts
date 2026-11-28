@@ -6,6 +6,7 @@
  * 依賴它的自動翻頁計時一併凍結。
  */
 
+import { ContextSuspension } from "./audio-context-suspension";
 import { voiceActiveAt, voiceActivityTrack, type VoiceActivityTrack } from "./voice-activity";
 
 type FetchVoice = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
@@ -130,6 +131,7 @@ function activityTrackFor(buffer: AudioBuffer): VoiceActivityTrack | null {
 
 export class VoiceTransport {
   private context?: AudioContext;
+  private suspension?: ContextSuspension;
   private masterGain?: GainNode;
   private unlocked = false;
   private suspended = false;
@@ -150,9 +152,9 @@ export class VoiceTransport {
 
   unlock(): void {
     this.unlocked = true;
-    const context = this.ensureContext();
-    void context.resume().then(() => {
-      if (this.suspended) return context.suspend();
+    const suspension = this.contextSuspension();
+    void suspension.request("running").then(() => {
+      if (this.suspended) return suspension.request("suspended");
       return undefined;
     }).catch((error: unknown) => this.fail(error));
     this.emitState();
@@ -162,7 +164,7 @@ export class VoiceTransport {
     this.suspended = suspended;
     const context = this.context;
     if (!context || !this.unlocked) return;
-    void (suspended ? context.suspend() : context.resume())
+    void this.contextSuspension().request(suspended ? "suspended" : "running")
       .then(() => this.emitState())
       .catch((error: unknown) => this.fail(error));
   }
@@ -338,6 +340,12 @@ export class VoiceTransport {
     this.context = context;
     this.masterGain = masterGain;
     return context;
+  }
+
+  /** Pause and resume go through one queue per context (see `ContextSuspension`). */
+  private contextSuspension(): ContextSuspension {
+    this.suspension ??= new ContextSuspension(this.ensureContext());
+    return this.suspension;
   }
 
   private fail(error: unknown): void {
