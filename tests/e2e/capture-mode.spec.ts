@@ -248,6 +248,18 @@ test("the combat lab holds its first frame and plays once on start with autoplay
   expect((await captureEvents(page)).map(({ type }) => type)).toEqual(["scene", "combat-start", "combat-end", "done"]);
 });
 
+test("the deployment lab fills the viewport and 自動配置 still fills the roster", async ({ page }) => {
+  await page.goto("/deployment-lab.html?capture=1&art=hd");
+  await waitForCaptureReady(page);
+  // 實驗室的外殼限寬 640；錄製時畫面要和遊戲一樣鋪滿 1920 寬（3 倍）並上下置中，不錄進標題與說明框。
+  expect(await page.evaluate(() => window.__ANGEL2_CAPTURE__?.rect())).toEqual({ x: 0, y: 15, width: 1920, height: 1050 });
+  await page.evaluate(() => window.__ANGEL2_CAPTURE__?.start());
+  const summary = page.getByTestId("deployment-summary");
+  await expect(summary).toContainText("已出場 5／8");
+  await page.getByTestId("deployment-auto-fill").click();
+  await expect(summary).toContainText("已出場 8／8");
+});
+
 test("lines=always opens the enemy technique line even when the native coin stays shut", async ({ page }) => {
   test.setTimeout(90_000);
   // 每一次 Math.random 都落在 REMAKE-161 不開窗的四成裡；`lines=always` 換掉的是硬幣的表現隨機源。

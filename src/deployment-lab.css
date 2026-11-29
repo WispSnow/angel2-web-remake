@@ -490,3 +490,15 @@
 
 /* The one-second current-cell hard switch remains under reduced-motion so the
    selected FF cell never loses its only dynamic feedback. */
+
+/* 錄製模式（`capture=1`）：部署畫面和遊戲一樣鋪滿視窗寬度並上下置中（倍率由 `scaling.ts` 放開）。
+   只限實驗室：正式關卡的部署畫面也載入這份樣式，它在 `.game-stage` 裡已由錄製樣式鋪滿。 */
+html[data-capture="true"] .deployment-lab-stage .deployment-viewport {
+  position: fixed;
+  z-index: 100;
+  left: 0;
+  top: 50%;
+  width: 100vw;
+  max-width: none;
+  transform: translateY(-50%);
+}
