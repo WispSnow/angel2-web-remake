@@ -2,16 +2,19 @@
 
 // Optional HD map-technique effects (REMAKE-203 fire, REMAKE-204 heal and rest, REMAKE-205 single-target status
 // techniques, REMAKE-206 recovery and ice, REMAKE-207 the map-combat strike and death, REMAKE-208 shooting and WD,
-// REMAKE-209 the stomp's leg and shadow stills, REMAKE-210 lightning, REMAKE-213 the frozen units' ice shell still). The asset pack's map-actions/hd/hd-manifest.json is the source of truth; this script turns it into
+// REMAKE-209 the stomp's leg and shadow stills, REMAKE-210 lightning, REMAKE-213 the frozen units' ice shell still,
+// REMAKE-220 magic guard's own effect). The asset pack's map-actions/hd/hd-manifest.json is the source of truth; this script turns it into
 // src/game/content/map-action-hd.generated.ts after checking every file:
 //
 // - every entry is a clip with an original graphics timeline here (TECHNIQUE_LAB_FIRE for 1F-4F, the parsed 1H
 //   presentation for heal-1, TECHNIQUE_LAB_HEAL for 2H/3H and the shared MAGIC/0 finish, which rest repeats, the
-//   status techniques' TECHNIQUE_LAB_* tables, AA's for the clip FM shares, the parsed map-combat and shooting
+//   status techniques' TECHNIQUE_LAB_* tables (FM's too: its HD clip is its own, the timeline it plays is AA's), the parsed map-combat and shooting
 //   presentations, WD's growth table, 1L-4L's main phases, wave pace and shared MAGIC/6 finish), and no clip appears
 //   twice;
 // - the original atlas (map-action-atlases/<atlas>.png + .json) each clip was made from still hashes the same, so a
-//   later change to the original frames forces the HD version to be reviewed;
+//   later change to the original frames forces the HD version to be reviewed; a clip with no original frames to repaint
+//   (REMAKE-220: the original FM borrows AA's sword) hashes its remake-authored source frames committed under design/
+//   instead, whose frame starts must also be the original timeline's;
 // - the timing contract: durationTicks equals the original timeline, frameStartTicks are the original frames' start
 //   ticks, and the video holds exactly one frame per native tick (100 fps) for the original timeline plus the clip's
 //   afterglow (REMAKE-204: the effect may fade out past the original's last frame instead of vanishing);
@@ -56,6 +59,12 @@ const ATLAS = {
   hit: "../battle-sprite-atlases/map-combat", death: "../battle-sprite-atlases/map-combat",
 };
 
+/**
+ * `REMAKE-220`: clips repainted from remake-authored frames instead of an original atlas (the original FM replays AA's
+ * MAGIC/16 sword), as `<path>.png` (one frame per original draw, left to right) and `<path>.json`, from the repo root.
+ */
+const AUTHORED = { "magic-guard": "design/remake-gdd/ui/effects/magic-guard-hd-keys" };
+
 const sha256 = (buffer) => createHash("sha256").update(buffer).digest("hex");
 const fail = (message) => {
   throw new Error(`map action HD catalog: ${message}`);
@@ -64,9 +73,12 @@ const fail = (message) => {
 const load = async (file) => (await runnerImport(path.join(root, file), { root, logLevel: "silent" })).module;
 const lab = await load("src/game/content/technique-lab.generated.ts");
 const { TECHNIQUE_LAB_FIRE, TECHNIQUE_LAB_HEAL } = lab;
-/** `REMAKE-205`: single-target status techniques, by clip (each clip is its atlas; FM replays AA's presentation). */
+/**
+ * `REMAKE-205`: single-target status techniques, by clip (each clip is its atlas). `REMAKE-220`: FM replays AA's
+ * presentation in the original, and its own HD clip keeps that timeline.
+ */
 const STATUS = {
-  "attack-up": lab.TECHNIQUE_LAB_ATTACK_UP, "defense-up": lab.TECHNIQUE_LAB_DEFENSE_UP,
+  "attack-up": lab.TECHNIQUE_LAB_ATTACK_UP, "magic-guard": lab.TECHNIQUE_LAB_MAGIC_GUARD, "defense-up": lab.TECHNIQUE_LAB_DEFENSE_UP,
   "attack-down": lab.TECHNIQUE_LAB_ATTACK_DOWN, "defense-down": lab.TECHNIQUE_LAB_DEFENSE_DOWN,
   confusion: lab.TECHNIQUE_LAB_CONFUSION, "spell-seal": lab.TECHNIQUE_LAB_SPELL_SEAL, poison: lab.TECHNIQUE_LAB_POISON,
 };
@@ -101,9 +113,6 @@ function originalPhases(clipId) {
   const heal = { "heal-2": "2H", "heal-3": "3H" }[clipId];
   if (heal) {
     return TECHNIQUE_LAB_HEAL[heal].phases.slice(0, -1).map((phase) => ({ draws: phase.drawCount, wait: phase.waitPerDrawNativeTicks }));
-  }
-  if (clipId === "attack-up" && JSON.stringify(lab.TECHNIQUE_LAB_MAGIC_GUARD.phases) !== JSON.stringify(STATUS["attack-up"].phases)) {
-    fail("FM no longer replays AA's presentation, so it cannot share the attack-up clip");
   }
   if (Object.hasOwn(STATUS, clipId)) {
     return STATUS[clipId].phases.map((phase) => ({ draws: phase.drawCount, wait: phase.waitPerDrawNativeTicks }));
@@ -214,8 +223,25 @@ function pngHeader(buffer) {
 }
 
 async function originalAtlasSha256(clipId) {
-  const base = path.join(assetRoot, "map-action-atlases", atlasFor(clipId));
+  const base = Object.hasOwn(AUTHORED, clipId) ? path.join(root, AUTHORED[clipId])
+    : path.join(assetRoot, "map-action-atlases", atlasFor(clipId));
   return sha256(Buffer.concat([await readFile(`${base}.png`), await readFile(`${base}.json`)]));
+}
+
+/** `REMAKE-220`: remake-authored source frames stand in for the original's, so they keep the original timeline too. */
+async function checkAuthoredSource(clipId) {
+  if (!Object.hasOwn(AUTHORED, clipId)) return;
+  const base = path.join(root, AUTHORED[clipId]);
+  const source = JSON.parse(await readFile(`${base}.json`, "utf8"));
+  const png = pngHeader(await readFile(`${base}.png`));
+  const timeline = originalTimeline(clipId);
+  if (source.clipId !== clipId || source.durationTicks !== timeline.duration
+    || JSON.stringify(source.frameStartTicks) !== JSON.stringify(timeline.starts)) {
+    fail(`${clipId}'s authored source frames are not on the original timeline`);
+  }
+  if (!png || png.width !== source.frameWidth * timeline.starts.length || png.height !== source.frameHeight) {
+    fail(`${clipId}'s authored source strip does not hold one ${source.frameWidth}x${source.frameHeight} frame per draw`);
+  }
 }
 
 /** ISO BMFF boxes directly inside `buffer[start, end)`. */
@@ -300,7 +326,7 @@ async function importWorkbench(workbench) {
     version: VERSION,
     decisions: [
       "REMAKE-203", "REMAKE-204", "REMAKE-205", "REMAKE-206", "REMAKE-207", "REMAKE-208", "REMAKE-209", "REMAKE-210",
-      "REMAKE-211", "REMAKE-212", "REMAKE-213",
+      "REMAKE-211", "REMAKE-212", "REMAKE-213", "REMAKE-220",
     ],
     video: "H.264 yuv420p CRF 14, 100 fps (one frame per native tick, the original timeline plus the afterglow), "
       + "faststart, no audio; stacked colour x alpha and 1 - alpha halves with an 8 px gap, side by side when the frame "
@@ -322,6 +348,7 @@ async function validate(manifest) {
     seen.add(label);
     if (Boolean(entry.still) !== isStill(label)) fail(`${label} must ${isStill(label) ? "" : "not "}be a still`);
     const timeline = entry.still ? { duration: 0, starts: [0] } : originalTimeline(label);
+    await checkAuthoredSource(label);
     if (entry.originalAtlasSha256 !== await originalAtlasSha256(label)) {
       fail(`${label} was made from different original frames; review the HD version before shipping it`);
     }

@@ -953,7 +953,7 @@ function render(): void {
     : session.state.actionCode === "AD"
       ? "防禦提昇可指定自己、滿生命、已有狀態或冰封友軍；11 組 MAGIC/33 四格盾牌結束後才提交，冰殼保持在效果上方。"
     : session.state.actionCode === "FM"
-      ? "防魔可指定自己、滿生命、已有狀態或冰封友軍；與 AA 完全共用 20 對 MAGIC/16 和 UN/51，冰殼保持在效果上方。"
+      ? "防魔可指定自己、滿生命、已有狀態或冰封友軍；原版與 AA 完全共用 20 對 MAGIC/16 和 UN/51，高清另有自己的法陣結界（REMAKE-220），冰殼保持在效果上方。"
     : session.state.actionCode === "IP"
       ? "施毒可指定冰封敵軍與龍、頭、手；冰封只跳過後續輪末毒傷且照常消耗計數。普通單位生命減半，龍、頭、手減少三分之一，冰殼保持在效果上方。"
     : session.state.actionCode === "LA"

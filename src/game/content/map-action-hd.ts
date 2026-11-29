@@ -2,7 +2,8 @@ import { MAP_ACTION_HD_CLIPS } from "./map-action-hd.generated";
 
 /**
  * 可選的高清地圖技術特效（`REMAKE-203` 火系、`REMAKE-204` 治療與休息、`REMAKE-205` 單格狀態技術）：每段一支堆疊視訊（顏色×透明度與
- * 1−透明度兩半），由原版逐幀經 AI 重繪、補間而來，每個原版幀都在它的原版起始 tick 出現。片段可以在原版
+ * 1−透明度兩半），由原版逐幀經 AI 重繪、補間而來，每個原版幀都在它的原版起始 tick 出現（唯一例外是防魔，`REMAKE-220`：
+ * 原版借用攻擊提昇的劍，高清版的來源幀是複刻自繪、登記在設計文件裡的，時間線仍是原版的）。片段可以在原版
  * 時間線之後多一段餘韻（`afterglowTicks`），讓最後一幀慢慢散去而不是一下子消失；餘韻不擋控制器。
  * 素材只在玩家選了「美術風格　高清」時由資源門下載。
  */
@@ -99,9 +100,10 @@ const MAP_ACTION_HD_CASTS: Readonly<Record<string, readonly MapActionHdSegment[]
   "heal-2": [{ clipId: "heal-2", phases: { healPrimary: 0 } }, { clipId: "heal-tail", phases: { healTail: 0 } }],
   "heal-3": [{ clipId: "heal-3", phases: { healPrimary: 0 } }, { clipId: "heal-tail", phases: { healTail: 0 } }],
   rest: [{ clipId: "heal-tail", phases: { restEffect: 0 } }],
-  // 攻擊提昇與防魔原版呼叫同一段表現（`1000:7572`），共用一段片段
   "attack-up": [{ clipId: "attack-up", phases: { statusEffect: 0 } }],
-  "magic-guard": [{ clipId: "attack-up", phases: { statusEffect: 0 } }],
+  // `REMAKE-220`：原版防魔呼叫攻擊提昇的同一段表現（`1000:7572`，劍形光焰）；高清版另有自己的「法陣 → 蜂巢結界 → 護印」，
+  // 時間線仍是原版那 20 幀 × 15 tick，原版美術風格照舊播 MAGIC/16
+  "magic-guard": [{ clipId: "magic-guard", phases: { statusEffect: 0 } }],
   "defense-up": [{ clipId: "defense-up", phases: { statusEffect: 0 } }],
   "attack-down": [{ clipId: "attack-down", phases: { statusEffect: 0 } }],
   "defense-down": [{ clipId: "defense-down", phases: { statusEffect: 0 } }],

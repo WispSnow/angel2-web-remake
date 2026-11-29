@@ -368,7 +368,7 @@ test("REMAKE-204: HD art style plays 1H–3H as HD clips and runs the shared fin
   expect(pageErrors).toEqual([]);
 });
 
-test("REMAKE-205: HD art style plays the single-target status techniques as HD clips; FM replays AA's clip", async ({ page }) => {
+test("REMAKE-205/220: HD art style plays the single-target status techniques as HD clips; FM has its own", async ({ page }) => {
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
   await page.goto("/technique-lab.html?art=hd");
@@ -378,7 +378,8 @@ test("REMAKE-205: HD art style plays the single-target status techniques as HD c
   // original timeline lengths (ms): draws x wait, as the battle controller plays them
   const contracts = [
     { code: "AA", clip: "attack-up", duration: 3000 },
-    { code: "FM", clip: "attack-up", duration: 3000 },
+    // REMAKE-220: the original FM replays AA; its HD clip is its own, on the same 20 x 15-tick timeline
+    { code: "FM", clip: "magic-guard", duration: 3000 },
     { code: "AD", clip: "defense-up", duration: 1650 },
     { code: "SA", clip: "attack-down", duration: 1650 },
     { code: "SD", clip: "defense-down", duration: 1500 },
@@ -416,6 +417,15 @@ test("REMAKE-205: HD art style plays the single-target status techniques as HD c
         .every((video) => !video.seeking && video.readyState >= 2));
       await page.waitForTimeout(150);
       await captureVisualAudit(page, { path: "artifacts/playwright/technique-lab-hd-spell-seal.png", fullPage: true });
+    }
+    if (contract.code === "FM") {
+      // the hex-lattice barrier stands closed around the target (REMAKE-220)
+      await seek(page, 1150);
+      await page.waitForFunction(() => [...document.querySelectorAll<HTMLVideoElement>("video.map-action-hd-video")]
+        .filter((video) => (video.dataset.sourceUrl ?? "").includes("/magic-guard/"))
+        .every((video) => !video.seeking && video.readyState >= 2));
+      await page.waitForTimeout(150);
+      await captureVisualAudit(page, { path: "artifacts/playwright/technique-lab-hd-magic-guard.png", fullPage: true });
     }
     await seek(page, end);
     await expect(canvas).toHaveAttribute("data-technique-phase", "none");

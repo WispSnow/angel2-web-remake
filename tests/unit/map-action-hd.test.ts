@@ -93,6 +93,8 @@ const ORIGINAL: Record<string, () => readonly Phase[]> = {
   "heal-3": () => TECHNIQUE_LAB_HEAL["3H"].phases.slice(0, -1).map((p) => ({ draws: p.drawCount, wait: p.waitPerDrawNativeTicks })),
   // `REMAKE-205`: the status techniques as the battle controller plays them (runtime tile states or descriptors)
   "attack-up": () => STAGE1_ACTION_PRESENTATION.attackUp.phases.map((p) => ({ draws: p.runtimeTileCodePairs.length, wait: p.waitPerDrawNativeTicks })),
+  // `REMAKE-220`: FM's own HD clip still runs on the timeline FM plays (the original replays AA's presentation)
+  "magic-guard": () => STAGE1_ACTION_PRESENTATION.magicGuard.phases.map((p) => ({ draws: p.runtimeTileCodePairs.length, wait: p.waitPerDrawNativeTicks })),
   "defense-up": () => descriptorPhases(STAGE1_ACTION_PRESENTATION.defenseUp.phases),
   "attack-down": () => descriptorPhases(STAGE1_ACTION_PRESENTATION.attackDown.phases),
   "defense-down": () => descriptorPhases(STAGE1_ACTION_PRESENTATION.defenseDown.phases),
@@ -152,7 +154,7 @@ function expectOnOriginalTimeline(clip: ReturnType<typeof mapActionHdClips>[numb
   expect(clip.video.fps, clip.clipId).toBe(100);
 }
 
-describe("HD map effects (REMAKE-203 fire, REMAKE-204 heal and rest, REMAKE-205..210 the rest, REMAKE-211 refinements, REMAKE-213 ice shell)", () => {
+describe("HD map effects (REMAKE-203 fire, REMAKE-204 heal and rest, REMAKE-205..210 the rest, REMAKE-211 refinements, REMAKE-213 ice shell, REMAKE-220 magic guard)", () => {
   it("keeps every clip on its original graphics timeline, with any afterglow after it", () => {
     const ids = mapActionHdClips().map(({ clipId }) => clipId);
     expect(ids).toEqual(expect.arrayContaining(["fire-1", "fire-2", "fire-3", "fire-4", "heal-1", "heal-tail"]));
@@ -314,20 +316,22 @@ describe("HD map effects (REMAKE-203 fire, REMAKE-204 heal and rest, REMAKE-205.
     expect(fire && [fire.durationTicks, fire.endTick]).toEqual([70, 70]);
   });
 
-  it("gives the status techniques one clip each; attack-up and magic guard share theirs (REMAKE-205)", () => {
+  it("gives every status technique its own clip, magic guard included (REMAKE-205, REMAKE-220)", () => {
     const phases: Record<string, string> = {
       "attack-up": "statusEffect", "magic-guard": "statusEffect", "defense-up": "statusEffect",
       "attack-down": "statusEffect", "defense-down": "statusEffect", confusion: "statusEffect",
       "spell-seal": "statusEffect", poison: "poisonEffect", dispel: "dispelEffect",
     };
     for (const [actionId, phase] of Object.entries(phases)) {
-      expect(mapActionHdSegmentFor(actionId, phase)?.clipId, actionId)
-        .toBe(actionId === "magic-guard" ? "attack-up" : actionId);
+      expect(mapActionHdSegmentFor(actionId, phase)?.clipId, actionId).toBe(actionId);
       // a status technique has no shared finish: its whole cast is its own clip
       expect(mapActionHdCast(actionId)?.length, actionId).toBe(1);
     }
-    // the original calls the same presentation for both (`1000:7572`)
+    // the original still calls one presentation for both (`1000:7572`): only the HD art style tells them apart, and the
+    // HD magic guard keeps the frame starts the controller emits for it
     expect(STAGE1_ACTION_PRESENTATION.magicGuard.phases).toEqual(STAGE1_ACTION_PRESENTATION.attackUp.phases);
+    expect(mapActionHdClip("magic-guard")?.frameStartTicks).toEqual(mapActionHdClip("attack-up")?.frameStartTicks);
+    expect(mapActionHdClip("magic-guard")?.video.source).not.toBe(mapActionHdClip("attack-up")?.video.source);
   });
 
   it("plays 1I-3I as one recovery clip and replays the ice cycle once per ring (REMAKE-206)", () => {

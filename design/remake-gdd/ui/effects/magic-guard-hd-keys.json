@@ -1,0 +1,39 @@
+{
+  "clipId": "magic-guard",
+  "decision": "REMAKE-220",
+  "note": "Remake-authored stand-in frames for the HD magic guard (the original replays attack-up's MAGIC/16): rune circle, hex-lattice dome, hex ward emblem. One frame per original draw, left to right, native px; drawn with the git-ignored workbench tool tmp/fx-hd/tools/draft_magic_guard.py and repainted by route C.",
+  "frameWidth": 49,
+  "frameHeight": 73,
+  "originX": 24,
+  "originY": 71,
+  "durationTicks": 300,
+  "frameStartTicks": [
+    0,
+    15,
+    30,
+    45,
+    60,
+    75,
+    90,
+    105,
+    120,
+    135,
+    150,
+    165,
+    180,
+    195,
+    210,
+    225,
+    240,
+    255,
+    270,
+    285
+  ],
+  "palette": [
+    "#8a6420",
+    "#d8aa48",
+    "#f5da8c",
+    "#fff6da",
+    "#ffffff"
+  ]
+}

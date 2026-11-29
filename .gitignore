@@ -26,6 +26,8 @@ ref/*
 ref/illustration/**/*.png
 !docs/media/
 !docs/media/*.png
+# REMAKE-220：复刻自绘的高清特效来源帧，scripts/generate-map-action-hd.mjs 核对它的哈希。
+!design/remake-gdd/ui/effects/*.png
 !src-tauri/icons/32x32.png
 !src-tauri/icons/128x128.png
 !src-tauri/icons/128x128@2x.png

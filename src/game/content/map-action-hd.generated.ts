@@ -250,6 +250,14 @@ export const MAP_ACTION_HD_CLIPS: Readonly<Record<string, MapActionHdClip>> = {
     durationTicks: 50, afterglowTicks: 30,
     frameStartTicks: [0,10,20,30,40],
   },
+  "magic-guard": {
+    clipId: "magic-guard",
+    video: { source: "/assets/original/map-actions/hd/magic-guard/hd.mp4", width: 648, height: 416, frames: 315, fps: 100 },
+    scale: 4, frameWidth: 320, frameHeight: 416,
+    originX: 144, originY: 332, alphaX: 328, alphaY: 0,
+    durationTicks: 300, afterglowTicks: 15,
+    frameStartTicks: [0,15,30,45,60,75,90,105,120,135,150,165,180,195,210,225,240,255,270,285],
+  },
   "poison": {
     clipId: "poison",
     video: { source: "/assets/original/map-actions/hd/poison/hd.mp4", width: 648, height: 352, frames: 320, fps: 100 },
