@@ -304,3 +304,6 @@ body.arena-page {
   }
   .arena-battle-toolbar div { margin-right: auto; }
 }
+
+/* 錄製模式（`capture=1`）：戰鬥工具列浮在畫面右上角、壓在肖像上，不進錄影；重開或返回編成由錄製工具重開網址。 */
+html[data-capture="true"] .arena-battle-toolbar { display: none; }

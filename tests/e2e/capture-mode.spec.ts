@@ -260,6 +260,21 @@ test("the deployment lab fills the viewport and 自動配置 still fills the ros
   await expect(summary).toContainText("已出場 8／8");
 });
 
+for (const lab of ["arena", "class-showdown", "promotion-lab"] as const) {
+  test(`the ${lab} battle fills the viewport without its floating toolbar`, async ({ page }) => {
+    await page.goto(`/${lab}.html?capture=1`);
+    await waitForCaptureReady(page);
+    await page.evaluate(() => window.__ANGEL2_CAPTURE__?.start());
+    await page.getByTestId(`${lab}-start`).click();
+    await expect(page.getByTestId("battle-canvas")).toBeVisible();
+    expect(await page.evaluate(() => window.__ANGEL2_CAPTURE__?.rect())).toEqual({ x: 0, y: 15, width: 1920, height: 1050 });
+    // 實驗室照常亮出工具列；它浮在畫面右上角、壓在肖像上，錄製時只是不畫出來。
+    const toolbar = page.getByTestId(lab === "arena" ? "arena-battle-toolbar" : `${lab}-toolbar`);
+    await expect(toolbar).not.toHaveAttribute("hidden");
+    await expect(toolbar).toBeHidden();
+  });
+}
+
 test("lines=always opens the enemy technique line even when the native coin stays shut", async ({ page }) => {
   test.setTimeout(90_000);
   // 每一次 Math.random 都落在 REMAKE-161 不開窗的四成裡；`lines=always` 換掉的是硬幣的表現隨機源。

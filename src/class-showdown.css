@@ -257,3 +257,6 @@ body.class-showdown-page {
   .class-showdown-toolbar { right: 6px; left: 6px; justify-content: flex-end; }
   .class-showdown-toolbar div { margin-right: auto; }
 }
+
+/* 錄製模式（`capture=1`）：戰鬥工具列（全職業對陣場與轉職觸發實驗室共用）浮在畫面右上角、壓在肖像上，不進錄影。 */
+html[data-capture="true"] .class-showdown-toolbar { display: none; }
