@@ -399,7 +399,9 @@ pnpm dev:debug
 - **实验室**：每个实验室都有干净画面与准备门；`technique-lab.html` 另收 `preset=example`、
   `sequence=4F,3C,…`、`autoplay=1|0`、`sound=1`，`combat-lab.html` 收 `autoplay=1|0`，
   `portrait-lab.html` 收 `filter`、`eyes`、`mouth`、`redEye`、`scrollTo`。录制模式下 `autoplay=1`
-  在起跑后才开始播放。
+  在起跑后才开始播放。技能实验室的 `technique-end` 记在原版终点（与正式战场同一时点），序列在那一刻
+  套用结算（冰封）并接下一个技能；高清余韵不挡程序，叠在下一个技能上播完，所以只差 `art` 的两遍逐个
+  技能同时开始、长度相同。`art=hd` 的序列在准备门前先载入全部技能的高清片段。
 
 接口挂在 `window.__ANGEL2_CAPTURE__`（只在 `capture=1` 时存在）：`status`、`ready`、`start()`、`done`、
 `events`、`readyWarnings`、`rect()`（游戏画面在视窗里的矩形）与 `state()`（同测试 API 的

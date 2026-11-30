@@ -260,6 +260,7 @@ const initialArtStyle = new URLSearchParams(window.location.search).get("art");
 let artStyle: PortraitStyle = isArtStyle(initialArtStyle) ? initialArtStyle : "original";
 artStyleSelect.value = artStyle;
 renderer.setArtStyle(artStyle);
+if (artStyle === "hd") renderer.prepareHd(sequenceCodes);
 let playing = true;
 let speed = 1;
 let sound = false;
@@ -278,6 +279,8 @@ let phase = "main";
 let visibleFrame = 0;
 let playedAudioCues = new Set<number>();
 let timelineActionCode: TechniqueLabNativeCode | undefined;
+/** 這一次播放已走過原版終點（`durationMs`）：結算、`technique-end` 與序列換下一個都只在跨過那一刻做一次。 */
+let runEnded = false;
 let iceOutcomeCleared = false;
 let iceOutcomeApplied = false;
 let frozenUnitIds = new Set<string>();
@@ -795,19 +798,20 @@ function render(): void {
   if (completed && session.state.actionCode === "TR") {
     for (const { id } of session.affectedUnits()) frozenUnitIds.delete(id);
   }
+  const clock = { timeMs, rate: playing ? speed : 0 };
   if (isConstructionCode(session.state.actionCode)) {
     renderer.setFrozenUnitIds([...frozenUnitIds]);
-    renderer.setVisualFrame(visualFrameAt(timeMs));
+    renderer.setVisualFrame(visualFrameAt(timeMs), clock);
   } else if (completed) {
     phase = "complete";
     visibleFrame = -1;
     renderer.setVisualFrame(timeMs < timelineEndMs()
-      ? { kind: "hd-afterglow", timeMs, rate: playing ? speed : 0 }
-      : { kind: "none" });
+      ? { kind: "hd-afterglow", timeMs, rate: clock.rate }
+      : { kind: "none" }, clock);
     renderer.setFrozenUnitIds([...frozenUnitIds]);
   } else {
     renderer.setFrozenUnitIds([...frozenUnitIds]);
-    renderer.setVisualFrame(visualFrameAt(timeMs));
+    renderer.setVisualFrame(visualFrameAt(timeMs), clock);
   }
   timelineInput.value = String(Math.round(timeMs));
   const actor = session.actor();
@@ -981,9 +985,12 @@ function render(): void {
     : "左鍵依目前工具操作；右鍵可隨時刪除。藍圈是施法者，金框是技能中心。預設收尾只顯示實際命中範圍。";
 }
 
-function restart(autoplay = true): void {
+/** `keepAfterglow`：序列接下一個技能時保留上一個技能帶過來的高清餘韻；其餘「從頭」都丟掉它。 */
+function restart(autoplay = true, keepAfterglow = false): void {
   stopAudio();
+  if (!keepAfterglow) renderer.clearCarriedAfterglow();
   timeMs = 0;
+  runEnded = false;
   iceOutcomeCleared = false;
   if (session.state.actionCode.endsWith("C")) {
     frozenUnitIds = new Set();
@@ -998,7 +1005,9 @@ function restart(autoplay = true): void {
 
 function seek(nextTimeMs: number): void {
   stopAudio();
+  renderer.clearCarriedAfterglow();
   timeMs = Math.max(0, Math.min(timelineEndMs(), nextTimeMs));
+  runEnded = timeMs >= durationMs;
   if (timeMs < durationMs && session.state.actionCode.endsWith("C")) {
     iceOutcomeCleared = false;
     iceOutcomeApplied = false;
@@ -1090,7 +1099,11 @@ root.addEventListener("click", (event) => {
   const command = button.dataset.command;
   if (command === "restart") restart(true);
   else if (command === "play") {
-    if (timeMs >= timelineEndMs()) timeMs = 0;
+    if (timeMs >= timelineEndMs()) {
+      renderer.clearCarriedAfterglow();
+      timeMs = 0;
+      runEnded = false;
+    }
     playing = true;
     lastAnimationTime = programNow();
     playAudioBetween(-1, timeMs);
@@ -1139,12 +1152,16 @@ artStyleSelect.addEventListener("change", () => {
   if (!isArtStyle(artStyleSelect.value)) return;
   artStyle = artStyleSelect.value;
   renderer.setArtStyle(artStyle);
+  if (artStyle === "hd") renderer.prepareHd(sequenceCodes);
   rebuildTimeline();
   timeMs = Math.min(timeMs, timelineEndMs());
   render();
 });
 
-/** 錄製事件：從第一幀播放算 `technique-start`，播到時間軸終點算 `technique-end`。 */
+/**
+ * 錄製事件：從第一幀播放算 `technique-start`，播到原版終點（`durationMs`）算 `technique-end`，與正式戰場的
+ * `technique-end`（控制器離開技術演出）同一個時點；高清餘韻不算在技術長度裡。
+ */
 let recordedRun: TechniqueLabNativeCode | undefined;
 const recordRunStart = () => {
   if (!capture || timeMs > 0) return;
@@ -1158,19 +1175,31 @@ const recordRunStart = () => {
 let sequenceQueue: TechniqueLabNativeCode[] = [];
 let sequenceRunning = false;
 
-function playNextInSequence(): void {
+/** `carryAfterglow`：接在上一個技能的原版終點之後，把它沒播完的高清餘韻疊到這一個技能上。 */
+function playNextInSequence(carryAfterglow = false): void {
   const code = sequenceQueue.shift();
   if (!code) {
     sequenceRunning = false;
     capture?.session.record("sequence-end", { sequence: sequenceCodes });
     return;
   }
+  if (carryAfterglow) renderer.carryAfterglow(timeMs);
   if (session.state.actionCode !== code) {
     timeMs = 0;
     session.setActionCode(code);
   }
-  restart(true);
+  restart(true, carryAfterglow);
   recordRunStart();
+}
+
+/**
+ * 原版終點：記 `technique-end`；序列裡立刻接下一個技能，與戰場上控制器在原版終點離開技術演出一樣，高清餘韻不擋程序、
+ * 疊在下一個技能上播完（兩種美術風格的序列因此逐個技能同時開始）。最後一個技能的餘韻照常在時間軸上播完。
+ */
+function endRun(): void {
+  if (recordedRun) capture?.session.record("technique-end", { action: recordedRun });
+  recordedRun = undefined;
+  if (sequenceRunning) playNextInSequence(true);
 }
 
 function startPlayback(): void {
@@ -1192,14 +1221,18 @@ function animate(): void {
     // frame's RAF timestamp. Never let that older timestamp move the semantic
     // animation clock below zero or into an invalid generated frame.
     const elapsedMs = Math.max(0, now - lastAnimationTime);
-    timeMs = Math.min(timelineEndMs(), timeMs + elapsedMs * speed);
+    const nextInSequence = sequenceRunning && sequenceQueue.length > 0;
+    timeMs = Math.min(nextInSequence ? durationMs : timelineEndMs(), timeMs + elapsedMs * speed);
     playAudioBetween(previous, timeMs);
-    if (timeMs >= timelineEndMs()) {
-      playing = false;
-      if (recordedRun) capture?.session.record("technique-end", { action: recordedRun });
-      recordedRun = undefined;
-      if (sequenceRunning) playNextInSequence();
+    if (!runEnded && timeMs >= durationMs) {
+      runEnded = true;
+      // Draw the original end before anything moves on: it is the frame that applies the ice outcome. The sequence
+      // used to switch technique first, so an original-style take never froze anyone while an HD take, still
+      // inside its afterglow, did.
+      render();
+      endRun();
     }
+    if (timeMs >= timelineEndMs()) playing = false;
     render();
   }
   lastAnimationTime = now;

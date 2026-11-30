@@ -897,6 +897,34 @@ describe("map technique laboratory session", () => {
     expect(session.state.target).toEqual({ x: 24, y: 20 });
   });
 
+  it("returns a targeted technique to its last aimed cell after a caster-centred one", () => {
+    // `sequence=4F,3C,4L` once dropped the ultimate lightning on the caster itself: the ice lock moved the target
+    // onto the caster and the lightning inherited it.
+    const session = new TechniqueLabSession();
+    expect(session.setActionCode("4F")).toBe(true);
+    expect(session.state.target).toEqual({ x: 23, y: 18 });
+    expect(session.setActionCode("3C")).toBe(true);
+    expect(session.state.target).toEqual({ x: 21, y: 18 });
+    expect(session.setActionCode("4L")).toBe(true);
+    expect(session.state.target).toEqual({ x: 23, y: 18 });
+    expect(session.affectedUnits().map(({ classId }) => classId)).toEqual(["soldier", "cavalry", "sister"]);
+
+    // a cell the user picked survives a detour through prayer as well
+    session.setTool("target");
+    expect(session.interact(25, 18)).toBe(true);
+    expect(session.setActionCode("OJ")).toBe(true);
+    expect(session.state.target).toEqual({ x: 21, y: 18 });
+    expect(session.setActionCode("3H")).toBe(true);
+    expect(session.state.target).toEqual({ x: 25, y: 18 });
+
+    // and the example preset starts from its own target again
+    expect(session.setActionCode("4C")).toBe(true);
+    session.reset();
+    expect(session.setActionCode("3C")).toBe(true);
+    expect(session.setActionCode("4F")).toBe(true);
+    expect(session.state.target).toEqual({ x: 23, y: 18 });
+  });
+
   it("accepts AA, AD, FM, IP, LA, SA, SD, and SN while keeping allied boss-part graphics unavailable", () => {
     const session = new TechniqueLabSession();
     expect(session.setActionCode("AA")).toBe(true);

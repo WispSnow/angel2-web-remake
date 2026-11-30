@@ -60,7 +60,7 @@ import {
   mapActionHdVisibleAt,
   type MapActionHdClip,
 } from "../content/map-action-hd";
-import { mapActionHdFailed, markMapActionHdFailed } from "../map-action-hd";
+import { mapActionHdClipEnd, mapActionHdFailed, markMapActionHdFailed } from "../map-action-hd";
 import type { PortraitStyle } from "../preferences";
 import type { PrayerOutcomeKind } from "../simulation/actions/types";
 
@@ -180,12 +180,52 @@ export type TechniqueLabVisualFrame =
     readonly rate?: number;
   };
 
+/** 實驗室時間軸此刻的位置與播放倍率（暫停時為 0）；帶過來的高清餘韻跟著它走。 */
+export interface TechniqueLabClock {
+  readonly timeMs: number;
+  readonly rate: number;
+}
+
 export interface TechniqueLabSceneHandle {
   readonly game: Phaser.Game;
-  setVisualFrame(frame: TechniqueLabVisualFrame): void;
+  setVisualFrame(frame: TechniqueLabVisualFrame, clock?: TechniqueLabClock): void;
   setFrozenUnitIds(unitIds: readonly string[]): void;
   /** 實驗室自己的「美術風格」：高清時有高清版的技術（`REMAKE-203`、`REMAKE-204`）改畫高清特效，其餘照畫原版。 */
   setArtStyle(style: PortraitStyle): void;
+  /**
+   * 序列換到下一個技能前呼叫：把目前技能在時間軸 `timeMs` 處還沒播完的高清餘韻留下來，疊在下一個技能上、跟著新的
+   * 時間軸（從 0 起）自己播完。與戰場一樣，餘韻不擋程序（`REMAKE-204`）。
+   */
+  carryAfterglow(timeMs: number): void;
+  /** 丟掉帶過來的餘韻（從頭、拖動時間軸、換技能或換美術風格）。 */
+  clearCarriedAfterglow(): void;
+  /**
+   * 先載入這些技能的高清片段（網址的 `sequence`）：每個技能從第一幀就畫高清，不先閃幾幀原版；錄製模式的準備門會等這些
+   * 視訊解出第一幀。
+   */
+  prepareHd(actionCodes: readonly string[]): void;
+}
+
+/** 這個實驗室動作代碼在高清時會用到的全部片段（落雷各部分、踩踏兩側的腿與影子、其餘的分段片段）。 */
+function techniqueLabHdClips(actionCode: string): readonly MapActionHdClip[] {
+  const lightning = /^([1-4])L$/u.exec(actionCode)?.[1];
+  if (lightning) {
+    return (mapActionHdCast(`lightning-${lightning}`) ?? []).flatMap(({ clipId }) => mapActionHdClip(clipId) ?? []);
+  }
+  const stomp = /^([123])D$/u.exec(actionCode)?.[1];
+  if (stomp) {
+    return [1, 2].flatMap((side) => ["leg", "shadow"].flatMap((part) =>
+      mapActionHdClip(`stomp-${stomp}-side${side}-${part}`) ?? []));
+  }
+  const actionId = techniqueLabHdActionId(actionCode);
+  return (actionId ? mapActionHdCastTimeline(actionId)?.segments : undefined)?.map(({ clip }) => clip) ?? [];
+}
+
+/** 從上一個技能帶過來的一段高清餘韻：畫在哪些格、在新時間軸 0 處走到片段的哪一 tick。 */
+interface CarriedAfterglow {
+  readonly clip: MapActionHdClip;
+  readonly cells: readonly { readonly x: number; readonly y: number }[];
+  readonly baseTick: number;
 }
 
 /** 實驗室動作代碼對到有高清版的動作（`1F`→`fire-1`、`2H`→`heal-2`）；其餘沒有。 */
@@ -211,6 +251,9 @@ export function startTechniqueLabPhaser(
   let sceneInstance: TechniqueLabScene | undefined;
   let pendingFrame: TechniqueLabVisualFrame = { kind: "none" };
   let pendingFrozenUnitIds: readonly string[] = [];
+  let pendingClock: TechniqueLabClock = { timeMs: 0, rate: 0 };
+  let carriedAfterglow: readonly CarriedAfterglow[] = [];
+  let preparedHdClips: readonly MapActionHdClip[] = [];
   let artStyle: PortraitStyle = "original";
 
   class TechniqueLabScene extends Phaser.Scene {
@@ -256,6 +299,7 @@ export function startTechniqueLabPhaser(
       this.mapActionHd = new MapActionHdLayer(parent.parentElement ?? parent, {
         hostWidth: WIDTH, hostHeight: HEIGHT, left: 0, top: 0, width: WIDTH, height: HEIGHT,
       }, markMapActionHdFailed);
+      this.mapActionHd.prepare(preparedHdClips);
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.mapActionHd?.destroy());
       this.events.on(Phaser.Scenes.Events.PRE_RENDER, this.syncHdIceShells, this);
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -283,22 +327,27 @@ export function startTechniqueLabPhaser(
       for (const object of this.unitObjects) {
         (object as Phaser.GameObjects.Image).setVisible(true);
       }
+      // the session, not `this.state`: the page redraws on an action change before this scene hears of it
       const hdActionId = "timeMs" in frame && artStyle === "hd" && this.state
-        ? techniqueLabHdActionId(this.state.actionCode)
+        ? techniqueLabHdActionId(session.state.actionCode)
         : undefined;
       const hdTimeline = hdActionId ? mapActionHdCastTimeline(hdActionId) : undefined;
       const hdClips = hdTimeline?.segments.map(({ clip }) => clip) ?? [];
       this.mapActionHd?.prepare(hdClips);
       const hdReady = hdClips.length > 0
         && hdClips.every(({ clipId }) => !mapActionHdFailed(clipId) && this.mapActionHd?.ready(clipId));
-      if (!hdReady) this.mapActionHd?.setShows([]);
+      // Every path below hands the HD layer its shows exactly once. `setShows` redraws at once when it is given
+      // nothing, so clearing first and setting afterwards wiped the canvas whenever the layer's own animation frame
+      // had already run in that frame: once 4L restarted the layer's loop inside the lab's, the HD lightning was
+      // erased on every frame and neither it nor the original was visible.
       if (!this.state || frame.kind === "none") {
+        this.applyHdShows([]);
         this.updateCanvasDataset(frame, 0);
         return;
       }
       const center = session.effectCenter();
       if (!center) {
-        this.mapActionHd?.setShows([]);
+        this.applyHdShows([]);
         this.updateCanvasDataset(frame, 0);
         return;
       }
@@ -306,7 +355,7 @@ export function startTechniqueLabPhaser(
         // every clip visible at this point of the timeline (an afterglow overlaps the next clip's start)
         const rate = frame.rate ?? 0;
         const camera = this.cameras.main;
-        this.mapActionHd?.setShows(mapActionHdVisibleAt(hdTimeline, frame.timeMs / 10).map(({ clip, tick, repeat }) => ({
+        this.applyHdShows(mapActionHdVisibleAt(hdTimeline, frame.timeMs / 10).map(({ clip, tick, repeat }) => ({
           clip,
           tick: () => tick,
           // the HD canvas covers the lab viewport, not the scrolled world: take the camera scroll off
@@ -320,15 +369,13 @@ export function startTechniqueLabPhaser(
         this.updateCanvasDataset(frame, 0);
         return;
       }
-      if (frame.kind === "heal-blank" || frame.kind === "hd-afterglow") {
-        this.updateCanvasDataset(frame, 0);
-        return;
-      }
-      if (frame.kind === "stomp" && artStyle === "hd" && this.drawHdStomp(frame.step, center)) {
-        this.updateCanvasDataset(frame, 0);
-        return;
-      }
-      if (frame.kind === "lightning" && artStyle === "hd" && this.drawHdLightning(frame, center)) {
+      const hdPart = frame.kind === "stomp" && artStyle === "hd"
+        ? this.hdStompShows(frame.step, center)
+        : frame.kind === "lightning" && artStyle === "hd"
+          ? this.hdLightningShows(frame, center)
+          : undefined;
+      this.applyHdShows(hdPart ?? []);
+      if (hdPart || frame.kind === "heal-blank" || frame.kind === "hd-afterglow") {
         this.updateCanvasDataset(frame, 0);
         return;
       }
@@ -605,49 +652,55 @@ export function startTechniqueLabPhaser(
       };
     }
 
-    /** 高清踩踏（`REMAKE-209`）：兩段靜態片段照原版這一步的位置擺；片段不全或還沒解碼時回 `false`（照畫原版）。 */
-    private drawHdStomp(step: StompPresentationStep, center: { readonly x: number; readonly y: number }): boolean {
+    /**
+     * 高清踩踏（`REMAKE-209`）：兩段靜態片段照原版這一步的位置擺；片段不全或還沒解碼時回 `undefined`（照畫原版）。
+     */
+    private hdStompShows(
+      step: StompPresentationStep,
+      center: { readonly x: number; readonly y: number },
+    ): readonly MapActionHdShow[] | undefined {
       const tier = /^([123])D$/u.exec(session.state.actionCode)?.[1];
-      if (!tier || !this.mapActionHd) return false;
+      if (!tier || !this.mapActionHd) return undefined;
       const placement = this.stompPlacement(step, center);
       const parts = [["leg", placement.legY], ["shadow", placement.shadowY]] as const;
       const clips = parts.map(([part]) => mapActionHdClip(`stomp-${tier}-side${placement.side}-${part}`));
-      if (!clips.every((clip): clip is MapActionHdClip => Boolean(clip))) return false;
+      if (!clips.every((clip): clip is MapActionHdClip => Boolean(clip))) return undefined;
       this.mapActionHd.prepare(clips);
-      if (!clips.every(({ clipId }) => !mapActionHdFailed(clipId) && this.mapActionHd?.ready(clipId))) return false;
+      if (!clips.every(({ clipId }) => !mapActionHdFailed(clipId) && this.mapActionHd?.ready(clipId))) return undefined;
       const camera = this.cameras.main;
-      this.mapActionHd.setShows(clips.map((clip, index) => ({
+      return clips.map((clip, index) => ({
         clip,
         tick: () => 0,
         target: () => ({ x: placement.x - camera.scrollX, y: (parts[index]?.[1] ?? 0) - camera.scrollY }),
         rate: 0,
         playing: false,
-      })));
-      return true;
+      }));
     }
 
     /**
      * 高清落雷（`REMAKE-210`）：與戰場同一套格子規則（`lightningHdCells`），每組「片段＋幀」一場放映；時鐘是那一幀的
      * 原版起點加上在這一原版幀裡走過的比例。主段的餘韻照戰場一樣與命中波重疊，受擊標記的餘韻與收尾重疊；收尾的餘韻
      * 實驗室不畫（時間軸停在原版終點）。
-     * 片段不全或還沒解碼時回 `false`（照畫原版）。
+     * 片段不全或還沒解碼時回 `undefined`（照畫原版）。
      */
-    private drawHdLightning(
+    private hdLightningShows(
       frame: Extract<TechniqueLabVisualFrame, { kind: "lightning" }>,
       center: { readonly x: number; readonly y: number },
-    ): boolean {
+    ): readonly MapActionHdShow[] | undefined {
       const tier = Number(/^([1-4])L$/u.exec(session.state.actionCode)?.[1] ?? 0);
       const definition = TECHNIQUE_LAB_LIGHTNING[session.state.actionCode as keyof typeof TECHNIQUE_LAB_LIGHTNING];
       const cast = tier ? mapActionHdCast(`lightning-${tier}`) : undefined;
-      if ((tier !== 1 && tier !== 2 && tier !== 3 && tier !== 4) || !definition || !cast || !this.mapActionHd) return false;
+      if ((tier !== 1 && tier !== 2 && tier !== 3 && tier !== 4) || !definition || !cast || !this.mapActionHd) {
+        return undefined;
+      }
       const clips = cast.flatMap(({ clipId }) => mapActionHdClip(clipId) ?? []);
       const staggered = new Set(cast.filter((segment) => segment.staggered).map(({ clipId }) => clipId));
       this.mapActionHd.prepare(clips);
-      if (!clips.every(({ clipId }) => !mapActionHdFailed(clipId) && this.mapActionHd?.ready(clipId))) return false;
+      if (!clips.every(({ clipId }) => !mapActionHdFailed(clipId) && this.mapActionHd?.ready(clipId))) return undefined;
       const timeline = this.lightningTimeline(session.state.actionCode, definition);
       const nativeTick = (frame.timeMs ?? 0) / 10;
       const current = timeline.find(({ endNativeTicks }) => nativeTick < endNativeTicks) ?? timeline.at(-1);
-      if (!current) return false;
+      if (!current) return undefined;
       const span = current.endNativeTicks - current.startNativeTicks;
       const progress = Math.min(Math.max(nativeTick - current.startNativeTicks, 0) / span, 1 - 1e-4);
       const controllerFrame = frame.frame.kind === "main" ? frame.frame.globalDrawIndex : frame.frame.frame;
@@ -709,8 +762,63 @@ export function startTechniqueLabPhaser(
           instance: staggered.has(clip.clipId) ? clipFrame : 0,
         });
       }
-      this.mapActionHd.setShows(shows);
-      return true;
+      return shows;
+    }
+
+    /**
+     * 把這一幀的高清片段交給畫布層，前面墊上從上一個技能帶過來、還沒播完的餘韻（後畫的蓋在上面）。新技能這一幀用到
+     * 同一支視訊（同一片段、同一播放位置）時，那段餘韻讓位，與戰場的規則一樣。
+     */
+    private applyHdShows(shows: readonly MapActionHdShow[]): void {
+      const layer = this.mapActionHd;
+      if (!layer) return;
+      const keyOf = (clipId: string, instance = 0) => `${clipId}#${instance}`;
+      const taken = new Set(shows.map((show) => keyOf(show.clip.clipId, show.instance)));
+      const elapsedTicks = pendingClock.timeMs / 10;
+      carriedAfterglow = artStyle === "hd"
+        ? carriedAfterglow.filter(({ clip, baseTick }) => baseTick + elapsedTicks < mapActionHdClipEnd(clip))
+        : [];
+      const camera = this.cameras.main;
+      const rate = pendingClock.rate;
+      layer.setShows([
+        ...carriedAfterglow.filter(({ clip }) => !taken.has(keyOf(clip.clipId))).map(({ clip, cells, baseTick }) => {
+          const tick = baseTick + elapsedTicks;
+          const show: MapActionHdShow = {
+            clip,
+            tick: () => tick,
+            target: () => cells.map(({ x, y }) => ({
+              x: x * TILE_WIDTH + TILE_WIDTH / 2 - camera.scrollX,
+              y: (y + 1) * TILE_HEIGHT - camera.scrollY,
+            })),
+            rate,
+            playing: rate > 0,
+          };
+          return show;
+        }),
+        ...shows,
+      ]);
+    }
+
+    prepareHdClips(clips: readonly MapActionHdClip[]): void {
+      this.mapActionHd?.prepare(clips);
+    }
+
+    /** 見 `TechniqueLabSceneHandle.carryAfterglow`：只帶時間軸 `timeMs` 處還在播餘韻的高清片段，格子在這時定下。 */
+    carryAfterglow(timeMs: number): void {
+      const actionId = artStyle === "hd" ? techniqueLabHdActionId(session.state.actionCode) : undefined;
+      const timeline = actionId ? mapActionHdCastTimeline(actionId) : undefined;
+      const center = session.effectCenter();
+      const ready = Boolean(timeline?.segments.every(({ clip }) =>
+        !mapActionHdFailed(clip.clipId) && this.mapActionHd?.ready(clip.clipId)));
+      carriedAfterglow = timeline && center && ready
+        ? mapActionHdVisibleAt(timeline, timeMs / 10)
+          .filter(({ clip, tick }) => tick >= clip.durationTicks && tick < mapActionHdClipEnd(clip))
+          .map(({ clip, tick, repeat }) => ({
+            clip,
+            baseTick: tick,
+            cells: this.hdCells(clip.clipId, repeat, center, pendingFrozenUnitIds),
+          }))
+        : [];
     }
 
     private lightningTimelines = new Map<string, readonly TimedLightningFrame[]>();
@@ -945,8 +1053,9 @@ export function startTechniqueLabPhaser(
 
   return {
     game,
-    setVisualFrame(frame): void {
+    setVisualFrame(frame, clock): void {
       pendingFrame = frame;
+      if (clock) pendingClock = clock;
       sceneInstance?.drawVisualFrame(frame);
     },
     setFrozenUnitIds(unitIds): void {
@@ -955,7 +1064,18 @@ export function startTechniqueLabPhaser(
     },
     setArtStyle(style): void {
       artStyle = style;
+      carriedAfterglow = [];
       sceneInstance?.drawVisualFrame(pendingFrame);
+    },
+    carryAfterglow(timeMs): void {
+      sceneInstance?.carryAfterglow(timeMs);
+    },
+    clearCarriedAfterglow(): void {
+      carriedAfterglow = [];
+    },
+    prepareHd(actionCodes): void {
+      preparedHdClips = actionCodes.flatMap(techniqueLabHdClips);
+      sceneInstance?.prepareHdClips(preparedHdClips);
     },
   };
 }

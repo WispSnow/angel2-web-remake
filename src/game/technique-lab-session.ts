@@ -94,9 +94,16 @@ const initialUnits: readonly TechniqueLabUnit[] = [
   { id: "lab-5", side: 1, classId: "soldier", x: 19, y: 20 },
 ];
 
+const INITIAL_TARGET = { x: 23, y: 18 } as const;
+
 export class TechniqueLabSession {
   private listeners = new Set<Listener>();
   private nextUnitNumber = 6;
+  /**
+   * 最近一次給「選目標格」技能的目標。冰雪與祈禱把目標鎖在施法者格上；之後換回選目標的技能時要回到這一格，
+   * 不能沿用施法者格（`sequence=4F,3C,4L` 的落雷曾因此劈在施法者自己頭上）。
+   */
+  private aimedTarget: { readonly x: number; readonly y: number } = INITIAL_TARGET;
   private current: TechniqueLabState = {
     units: initialUnits,
     tool: "place",
@@ -104,7 +111,7 @@ export class TechniqueLabSession {
     placementClass: "soldier",
     actionCode: "1L",
     actorId: "lab-1",
-    target: { x: 23, y: 18 },
+    target: INITIAL_TARGET,
     revision: 0,
   };
 
@@ -158,7 +165,9 @@ export class TechniqueLabSession {
         : this.current.tool,
       target: isSelfCenteredAction(actionCode) && actor
         ? { x: actor.x, y: actor.y }
-        : constructionTarget ?? this.current.target,
+        : constructionTarget ?? (isSelfCenteredAction(this.current.actionCode)
+          ? this.aimedTarget
+          : this.current.target),
     });
     return true;
   }
@@ -204,6 +213,7 @@ export class TechniqueLabSession {
 
   reset(): void {
     this.nextUnitNumber = 6;
+    this.aimedTarget = INITIAL_TARGET;
     this.current = {
       units: initialUnits,
       tool: "place",
@@ -211,7 +221,7 @@ export class TechniqueLabSession {
       placementClass: "soldier",
       actionCode: "1L",
       actorId: "lab-1",
-      target: { x: 23, y: 18 },
+      target: INITIAL_TARGET,
       revision: this.current.revision + 1,
     };
     this.emit();
@@ -461,6 +471,7 @@ export class TechniqueLabSession {
   }
 
   private update(next: TechniqueLabState): void {
+    if (!isSelfCenteredAction(next.actionCode)) this.aimedTarget = next.target;
     this.current = { ...next, revision: this.current.revision + 1 };
     this.emit();
   }

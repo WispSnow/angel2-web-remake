@@ -620,6 +620,77 @@ test("HD art style keeps drawing the HD clip through the catch-up seek when play
   expect(pageErrors).toEqual([]);
 });
 
+test("a recorded sequence moves on at each original end in both art styles: ice freezes, HD lightning shows, the afterglow carries over", async ({ page }) => {
+  // K12 split-screen (original left, HD right) found three lab-only mismatches: the original take never froze anyone
+  // after 3C (the sequence switched technique before the frame that applies the outcome), the HD take lost 4L
+  // entirely (a clear-then-set of the HD shows wiped the canvas every frame), and every HD technique with an
+  // afterglow ran long because the sequence waited for it. The bolt also hit the caster: 4L kept 3C's caster cell.
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  type Sample = { code: string; timeMs: number; target: string; frozen: string; tiles: string; shows: string };
+  type Event = { type: string; t: number; action?: string };
+  const runs: Record<string, { samples: Sample[]; events: Event[] }> = {};
+  for (const art of ["original", "hd"] as const) {
+    await page.goto(`/technique-lab.html?capture=1&art=${art}&preset=example&sequence=3C,4L&autoplay=1&until=sequence-end`);
+    await page.waitForFunction(() => window.__ANGEL2_CAPTURE__?.status === "ready", null, { timeout: 60_000 });
+    await page.evaluate(() => {
+      const samples: Sample[] = [];
+      (window as unknown as { __sequenceSamples: Sample[] }).__sequenceSamples = samples;
+      const [canvas, layer] = [...document.querySelectorAll("canvas")];
+      const sample = () => {
+        const playback = window.__ANGEL2_TECHNIQUE_LAB__?.getState().playback;
+        if (playback && canvas) {
+          samples.push({
+            code: playback.actionCode,
+            timeMs: playback.timeMs,
+            target: canvas.dataset.target ?? "",
+            frozen: canvas.dataset.frozenUnitIds ?? "",
+            tiles: canvas.dataset.effectTextureKeys ?? "",
+            shows: layer?.dataset.mapActionHdShows ?? "",
+          });
+        }
+        if (window.__ANGEL2_CAPTURE__?.status !== "done") requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+      window.__ANGEL2_CAPTURE__?.start();
+    });
+    await page.evaluate(() => window.__ANGEL2_CAPTURE__?.done);
+    runs[art] = await page.evaluate(() => ({
+      samples: (window as unknown as { __sequenceSamples: Sample[] }).__sequenceSamples,
+      events: (window.__ANGEL2_CAPTURE__?.events ?? []).map(({ type, t, action }) =>
+        ({ type, t, action: typeof action === "string" ? action : undefined })),
+    }));
+  }
+  for (const art of ["original", "hd"] as const) {
+    const { samples, events } = runs[art] ?? { samples: [], events: [] };
+    // each technique lasts its original length: 3C 240 ticks, 4L 304 ticks (one 60 fps frame of slack)
+    const length = (action: string) => {
+      const start = events.find((event) => event.type === "technique-start" && event.action === action);
+      const end = events.find((event) => event.type === "technique-end" && event.action === action);
+      return (end?.t ?? Number.NaN) - (start?.t ?? Number.NaN);
+    };
+    expect(Math.abs(length("3C") - 2400), `${art} 3C length ${length("3C")}`).toBeLessThan(20);
+    expect(Math.abs(length("4L") - 3040), `${art} 4L length ${length("4L")}`).toBeLessThan(20);
+    expect(events.find((event) => event.type === "sequence-end")?.t)
+      .toBe(events.find((event) => event.type === "technique-end" && event.action === "4L")?.t);
+    // 3C's two enemies stay frozen through 4L, and 4L strikes the example target, not the caster
+    const lightning = samples.filter(({ code }) => code === "4L");
+    expect(lightning.length).toBeGreaterThan(60);
+    expect(new Set(lightning.map(({ frozen }) => frozen))).toEqual(new Set(["lab-2,lab-3"]));
+    expect(new Set(lightning.map(({ target }) => target))).toEqual(new Set(["23,18"]));
+  }
+  const hd = runs.hd?.samples.filter(({ code }) => code === "4L") ?? [];
+  // the HD bolt stays on screen through the whole main part, with no original tile under it
+  const main = hd.filter(({ timeMs }) => timeMs >= 100 && timeMs < 1900);
+  expect(main.length).toBeGreaterThan(60);
+  expect(main.filter(({ shows }) => !shows.includes("lightning-4-main")).map(({ timeMs }) => Math.round(timeMs))).toEqual([]);
+  expect(main.filter(({ tiles }) => tiles !== "").length).toBe(0);
+  // 3C's afterglow runs on over the start of 4L instead of holding the sequence back
+  expect(hd.some(({ timeMs, shows }) => timeMs > 0 && timeMs < 150 && shows.includes("ice:"))).toBe(true);
+  expect(hd.filter(({ timeMs }) => timeMs >= 300).some(({ shows }) => shows.includes("ice:"))).toBe(false);
+  expect(pageErrors).toEqual([]);
+});
+
 test("intermediate fire composes 21 source tiles into twelve native draws", async ({ page }) => {
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
