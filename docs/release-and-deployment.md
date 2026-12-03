@@ -70,6 +70,17 @@ pnpm release:version --dry-run
 一致，并拒绝同版本或降级版本。版本变更与对应内容摘要登记在
 [`release-history.md`](release-history.md)。
 
+玩家在游戏里看到的是另一份文字：「復刻說明」的「更新記錄」页签（`src/game/remake-notes/changelog-content.ts`），
+标题旁的版本号在构建时取自 `package.json`。开发期间玩家看得到的改动已随手记进最上面那条不写日期的待发布条目；
+运行 `pnpm release:version` 之后，同一次发布要：
+
+- 复核该条目只写玩家能察觉的变化，并按 `git log <上一版源码基线>..HEAD` 补上漏记的项；
+- 给它补上发布日期，日期与 `release-history.md` 新增条目的 `## x.y.z — YYYY-MM-DD` 标题一致；
+- 运行 `pnpm exec vitest run tests/unit/remake-changelog.test.ts`。待发布条目没有日期、版本号与
+  `package.json` 不符或 `release-history.md` 缺少同版本同日期的标题时，这个测试会失败，门禁随之拦下。
+
+`release-history.md` 继续记录源码基线、存档身份、资源清单身份与素材仓库提交，这些不写进玩家看到的页签。
+
 Windows 桌面版和 Web 版共享同一套 TypeScript、模拟、内容与 `pnpm build:release` 玩家包。
 发布构建只类型检查 `src/`；依赖本机逆向证据的单元测试另由 `pnpm typecheck:tests` 检查，
 避免不含 `reverse/parsed/` 工作产物的干净 GitHub 检出阻断玩家包构建。

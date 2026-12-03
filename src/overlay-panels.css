@@ -55,6 +55,15 @@
   letter-spacing: .22em;
 }
 .rn-head h2 { margin: 6px 0 2px; color: var(--gold); font-size: 20px; font-weight: 700; }
+.rn-title-row { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; }
+.rn-version {
+  padding: 0 7px;
+  border: 1px solid #4b3527;
+  border-radius: 999px;
+  color: #c9b590;
+  font: 600 11px/1.7 ui-monospace, "SFMono-Regular", Menlo, monospace;
+  letter-spacing: .04em;
+}
 .rn-subtitle { margin: 0; color: #a9967a; font-size: 12px; }
 .rn-head-actions { display: flex; align-items: flex-start; flex: none; gap: 8px; }
 .rn-language-switch {
@@ -189,6 +198,66 @@
   color: #e3b95c;
   font: 12px/1.5 ui-monospace, "SFMono-Regular", Menlo, monospace;
 }
+
+/* ── 復刻說明：更新記錄 ───────────────────────────────────── */
+
+.rn-changelog { display: grid; max-width: 980px; margin-top: 16px; gap: 12px; }
+.rn-release {
+  padding: 12px 16px 14px;
+  border: 1px solid #33231f;
+  border-left: 3px solid var(--gold-dark);
+  border-radius: 3px;
+  background: #17101380;
+}
+.rn-release.is-pending { border-left-style: dashed; }
+.rn-release > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  margin-bottom: 4px;
+  gap: 10px;
+}
+.rn-release > header > h3 {
+  margin: 0;
+  color: var(--gold);
+  font: 700 17px/1.4 ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+.rn-release-date { color: #8d7c65; font: 11px/1.6 system-ui, sans-serif; }
+.rn-release-current {
+  padding: 0 7px;
+  border: 1px solid var(--gold-dark);
+  border-radius: 999px;
+  color: var(--gold);
+  font: 10px/1.7 system-ui, sans-serif;
+}
+.rn-release-saves { margin: 0 0 10px; color: #a9967a; font-size: 12px; }
+.rn-release-saves > span {
+  margin-right: 10px;
+  color: #9d8a6b;
+  font: 600 11px/1.9 system-ui, sans-serif;
+  letter-spacing: .1em;
+}
+.rn-release-items { display: grid; margin: 0; padding: 0; gap: 8px; list-style: none; }
+.rn-release-item {
+  display: grid;
+  grid-template-columns: 3.2em minmax(0, 1fr);
+  align-items: baseline;
+  gap: 10px;
+}
+.rn-release-kind {
+  justify-self: start;
+  padding: 0 6px;
+  border-radius: 2px;
+  font: 600 11px/1.8 system-ui, sans-serif;
+  letter-spacing: .08em;
+}
+.rn-release-item[data-kind="new"] .rn-release-kind { color: #a8d9a0; background: #15241a; }
+.rn-release-item[data-kind="change"] .rn-release-kind { color: #e3b95c; background: #2a1d14; }
+.rn-release-item[data-kind="fix"] .rn-release-kind { color: #a9cbf2; background: #151d2a; }
+.rn-release-item p { margin: 0; max-width: 82ch; color: #ddcdae; font-size: 13px; }
+.rn-release-item ul { margin: 2px 0 0; padding-left: 1.3em; color: #ddcdae; font-size: 13px; }
+.rn-release-refs { display: inline-flex; flex-wrap: wrap; margin-left: 8px; gap: 6px; vertical-align: baseline; }
+.rn-changelog-closing { margin: 16px 0 0; color: #8d7c65; font: 11px/1.6 system-ui, sans-serif; }
 
 /* ── 復刻說明：免責聲明 ───────────────────────────────────── */
 
@@ -736,6 +805,9 @@
    700px 以下先把兩欄各自收窄，還不疊起來：1920×1080 放大到 300% 就是 640px，
    實測那個寬度的雙欄仍然讀得下去，塌成單欄反而把右欄推到捲動區外幾百 px。 */
 @media (max-width: 700px) {
+  /* 「復刻說明」有六個分頁，這個寬度下一排放不下，改為橫向捲動而不是擠出對話框。 */
+  .rn-tabs { overflow-x: auto; }
+  .rn-tabs > button { flex: none; padding-inline: 12px; }
   .rn-roadmap { grid-template-columns: minmax(0, 1fr) minmax(216px, 268px); gap: 14px; }
   .rn-compendium { grid-template-columns: minmax(160px, 208px) minmax(0, 1fr); gap: 12px; }
 }

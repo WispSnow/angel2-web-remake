@@ -7,24 +7,35 @@ import {
   type RemakeNote,
   type RemakeNoteSection,
 } from "./notes-content";
+import {
+  CHANGELOG,
+  CHANGELOG_CLOSING,
+  CHANGELOG_INTRO,
+  CHANGELOG_KIND_LABELS,
+  type ChangelogItem,
+  type ChangelogRelease,
+} from "./changelog-content";
+import { appVersion } from "../app-version";
 import { createOverlayPanel, type OverlayTab } from "../overlay/panel";
 import { escapeHtml, inlineMarkup } from "../overlay/markup";
 
 /**
- * 「複刻說明」覆蓋層：三個規則／表現比較分頁、操作說明，加上一個非官方同人免責聲明分頁。
+ * 「複刻說明」覆蓋層：三個規則／表現比較分頁、操作說明、按版本列出的更新記錄，加上一個非官方
+ * 同人免責聲明分頁。標題旁的版本號與「目前版本」標記都來自構建時注入的 `package.json` 版本。
  *
  * 資料表型的內容（職業、角色）不在這裡，它們有自己的「圖鑑」入口。覆蓋層本身的行為
  * 與輸入隔離見 `../overlay/panel.ts`。
  */
 
-export type RemakeNotesTab = "fixes" | "features" | "balance" | "controls" | "disclaimer";
-type ComparisonTab = Exclude<RemakeNotesTab, "controls" | "disclaimer">;
+export type RemakeNotesTab = "fixes" | "features" | "balance" | "controls" | "changelog" | "disclaimer";
+type ComparisonTab = Exclude<RemakeNotesTab, "controls" | "changelog" | "disclaimer">;
 
 export const REMAKE_NOTES_TABS: readonly OverlayTab<RemakeNotesTab>[] = [
   { id: "fixes", label: "Bug 修復", title: "原版已知問題與復刻修復對照" },
   { id: "features", label: "功能增強", title: "不改變戰果的資訊、表現與操作體驗優化" },
   { id: "balance", label: "平衡性調整", title: "戰術深度、職業機制與平衡性優化調整" },
   { id: "controls", label: "操作說明", title: "鍵盤、滑鼠與標準遊戲手柄操作指南" },
+  { id: "changelog", label: "更新記錄", title: "各版本的玩家可見變化與存檔相容性" },
   { id: "disclaimer", label: "免責聲明", title: "非官方同人復刻之權益、用途與聲明" },
 ];
 
@@ -90,6 +101,47 @@ function renderDisclaimer({ intro, labels, items, closing }: DisclaimerSection):
       </div>
       <p class="rn-disclaimer-closing">${inlineMarkup(closing)}</p>
     </section>`;
+}
+
+function renderChangelogItem({ kind, text, details, refs }: ChangelogItem): string {
+  const badges = refs?.length
+    ? `<span class="rn-release-refs">${refs.map((ref) =>
+      `<span class="rn-note-id">${escapeHtml(ref)}</span>`).join("")}</span>`
+    : "";
+  const list = details?.length
+    ? `<ul>${details.map((detail) => `<li>${inlineMarkup(detail)}</li>`).join("")}</ul>`
+    : "";
+  return `
+    <li class="rn-release-item" data-kind="${kind}">
+      <span class="rn-release-kind">${escapeHtml(CHANGELOG_KIND_LABELS[kind])}</span>
+      <div><p>${inlineMarkup(text)}${badges}</p>${list}</div>
+    </li>`;
+}
+
+function renderRelease(release: ChangelogRelease, current: string | undefined): string {
+  const isCurrent = release.version === current;
+  const classes = ["rn-release", release.date ? "" : "is-pending", isCurrent ? "is-current" : ""]
+    .filter(Boolean).join(" ");
+  return `
+    <section class="${classes}" data-testid="remake-changelog-${escapeHtml(release.version)}">
+      <header>
+        <h3>v${escapeHtml(release.version)}</h3>
+        <span class="rn-release-date">${escapeHtml(release.date ?? "即將發布")}</span>
+        ${isCurrent ? `<span class="rn-release-current">目前版本</span>` : ""}
+      </header>
+      <p class="rn-release-saves"><span>存檔</span>${inlineMarkup(release.saves)}</p>
+      <ul class="rn-release-items">${release.items.map(renderChangelogItem).join("")}</ul>
+    </section>`;
+}
+
+function renderChangelog(): string {
+  const current = appVersion();
+  return `
+    <p class="rn-intro">${inlineMarkup(CHANGELOG_INTRO)}</p>
+    <div class="rn-changelog" data-testid="remake-changelog">
+      ${CHANGELOG.map((release) => renderRelease(release, current)).join("")}
+    </div>
+    <p class="rn-changelog-closing">${inlineMarkup(CHANGELOG_CLOSING)}</p>`;
 }
 
 function renderKeys(keys: readonly string[]): string {
@@ -198,13 +250,17 @@ const panel = createOverlayPanel<RemakeNotesTab>({
   testid: "remake-notes",
   eyebrow: "復刻說明",
   heading: "《天使帝國 II》Web 重製版",
+  version: appVersion(),
   footer: "遊戲在選單打開期間保持暫停；關閉本說明會回到選單，視窗內的按鍵不會誤觸戰場指令。",
   tabs: REMAKE_NOTES_TABS,
-  render: (tab) => tab === "disclaimer"
-    ? renderDisclaimer(DISCLAIMER_SECTION)
-    : tab === "controls"
-      ? renderControls()
-      : renderSection(NOTE_SECTIONS[tab]),
+  render: (tab) => {
+    switch (tab) {
+      case "disclaimer": return renderDisclaimer(DISCLAIMER_SECTION);
+      case "controls": return renderControls();
+      case "changelog": return renderChangelog();
+      default: return renderSection(NOTE_SECTIONS[tab]);
+    }
+  },
 });
 
 export const openRemakeNotes = panel.open;

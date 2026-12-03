@@ -338,4 +338,6 @@ pnpm exec playwright install ffmpeg
 3. 运行 `git diff --check`。
 4. 再次检查 `git status --short`，确认没有意外生成物或无关改动。
 5. 更新与实现直接相关的 README、设计状态、测试说明或生成命令；不要写容易过时的硬编码测试数量。
+   正式游戏里玩家看得到的变化，同时在 `src/game/remake-notes/changelog-content.ts` 最上面的待发布条目补一句
+   （只写玩家能察觉的结果；实验室、调试中心与录制模式不算）。
 6. 交付时明确区分：已完成、已验证、未验证、仍被冻结或需要用户决定的事项。

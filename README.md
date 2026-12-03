@@ -613,7 +613,7 @@ planning/              进度、路线、里程碑与跨阶段风险
 - `src/game/ui.ts`：剧情、HUD、目标、胜负和保存界面；
 - `src/game/resource-loader.ts`：分包资源清单、字节进度、跨刷新缓存与解码门；
 - `src/game/compendium/`：职业与角色图鉴，含双阵营棋子与全景动画预览、角色肖像的原版／高清对照；
-- `src/game/remake-notes/`、`src/game/roadmap/`：玩家可见的「復刻說明」与「RoadMap」覆盖层；
+- `src/game/remake-notes/`、`src/game/roadmap/`：玩家可见的「復刻說明」（含按版本列出的「更新記錄」）与「RoadMap」覆盖层；
 - `src/game/debug-scenarios.ts`：按关登记开发场景、确定性夹具与调试工具栏；
 - `src/game/arena-session.ts`：竞技场编辑状态、放置合法性与可序列化开战配置；
 - `src/game/simulation/arena-battle.ts`：把竞技场配置接入正式战斗模拟与运行时资源；

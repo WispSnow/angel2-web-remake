@@ -33,6 +33,8 @@ export interface OverlayPanelConfig<Id extends string> {
   readonly testid: string;
   readonly eyebrow: string;
   readonly heading: string;
+  /** 標題旁的發行版本號（不含 `v`）；省略時不畫。 */
+  readonly version?: string;
   readonly footer: string;
   readonly tabs: readonly OverlayTab<Id>[];
   readonly render: (tab: Id) => string;
@@ -147,7 +149,12 @@ export function createOverlayPanel<Id extends string>(
         <header class="rn-head">
           <div>
             <p class="rn-eyebrow">${escapeHtml(config.eyebrow)}</p>
-            <h2 id="${testid}-title">${escapeHtml(config.heading)}</h2>
+            <div class="rn-title-row">
+              <h2 id="${testid}-title">${escapeHtml(config.heading)}</h2>
+              ${config.version
+                ? `<span class="rn-version" data-testid="${testid}-version">v${escapeHtml(config.version)}</span>`
+                : ""}
+            </div>
             <p class="rn-subtitle" data-testid="${testid}-subtitle"></p>
           </div>
           <div class="rn-head-actions">

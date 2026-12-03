@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { hostMenu, openHostMenu, openHostOverlay } from "./host-menu-helpers";
 import { captureVisualAudit } from "./visual-audit";
@@ -5,7 +6,7 @@ import { captureVisualAudit } from "./visual-audit";
 const cursorOf = (page: Page) => page.evaluate(() =>
   (window.__ANGEL2__?.getState() as { cursor: { x: number; y: number } } | undefined)?.cursor);
 
-type NotesTab = "fixes" | "features" | "balance" | "controls" | "disclaimer";
+type NotesTab = "fixes" | "features" | "balance" | "controls" | "changelog" | "disclaimer";
 
 /** 宿主選單只有一列入口且固定開在第一個分頁，其餘分頁要再點一次頁籤。 */
 const openNotes = async (page: Page, tab: NotesTab): Promise<void> => {
@@ -62,7 +63,7 @@ test("說明文件可在繁簡中文間切換，三個覆蓋層共用並記住�
   await expect(traditional).toHaveAttribute("aria-pressed", "false");
   await expect(simplified).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("remake-notes-tabs").getByRole("tab"))
-    .toHaveText(["Bug 修复", "功能增强", "平衡性调整", "操作说明", "免责声明"]);
+    .toHaveText(["Bug 修复", "功能增强", "平衡性调整", "操作说明", "更新记录", "免责声明"]);
   await expect(page.getByTestId("remake-note-REMAKE-004"))
     .toContainText("中毒状态不再残留 0 生命存活单位");
   await expect(notes.locator(".rn-foot")).toContainText("不会误触战场指令");
@@ -112,7 +113,7 @@ test("說明文件可在繁簡中文間切換，三個覆蓋層共用並記住�
     .toHaveAttribute("aria-pressed", "true");
 });
 
-test("五個分頁各載入自己的內容，操作與免責說明都可獨立查閱", async ({ page }) => {
+test("六個分頁各載入自己的內容，操作與免責說明都可獨立查閱", async ({ page }) => {
   await page.goto("/");
   await openNotes(page, "fixes");
   const body = page.getByTestId("remake-notes-body");
@@ -129,7 +130,7 @@ test("五個分頁各載入自己的內容，操作與免責說明都可獨立�
     "legacyStrict",
   ];
   await expect(page.getByTestId("remake-notes-tabs").getByRole("tab"))
-    .toHaveText(["Bug 修復", "功能增強", "平衡性調整", "操作說明", "免責聲明"]);
+    .toHaveText(["Bug 修復", "功能增強", "平衡性調整", "操作說明", "更新記錄", "免責聲明"]);
   await expect(body.locator(".rn-intro")).toHaveText(
     "本頁整理了重製版針對原版已知問題與缺陷所做的修復。每項均對照說明原版行為與復刻調整；"
       + "戰鬥動畫、音效與加速等設置僅影響視聽演出，不改變實際數值與結算規則。",
@@ -242,6 +243,54 @@ test("五個分頁各載入自己的內容，操作與免責說明都可獨立�
   // 入口固定開在第一個分頁，不記住上次停在哪一頁。
   await page.getByTestId("host-menu-row-remake-notes").click();
   await expect(page.getByTestId("remake-notes-tab-fixes")).toHaveAttribute("aria-selected", "true");
+});
+
+test("更新記錄按版本倒序列出玩家可見變化，標題旁標出目前執行的版本號", async ({ page }) => {
+  const version = String((JSON.parse(readFileSync("package.json", "utf8")) as { version: unknown }).version);
+  await page.goto("/");
+  await openNotes(page, "changelog");
+
+  // 版本號在構建時從 package.json 注入，每個分頁的標題列都看得到。
+  await expect(page.getByTestId("remake-notes-version")).toHaveText(`v${version}`);
+  await expect(page.getByTestId("remake-notes-subtitle")).toHaveText("各版本的玩家可見變化與存檔相容性");
+
+  const changelog = page.getByTestId("remake-changelog");
+  const releases = changelog.locator(".rn-release");
+  await expect(releases.locator("h3", { hasText: "v0." })).toHaveCount(0);
+  await expect(changelog.locator(".rn-release.is-current")).toHaveCount(1);
+  const current = page.getByTestId(`remake-changelog-${version}`);
+  await expect(current.locator(".rn-release-current")).toHaveText("目前版本");
+  await expect(current.locator(".rn-release-saves")).toContainText("存檔");
+  // 未發布的條目只能在最上面，並標成「即將發布」而不是日期。
+  const pending = changelog.locator(".rn-release.is-pending");
+  if (await pending.count() > 0) {
+    await expect(pending).toHaveCount(1);
+    await expect(releases.first()).toHaveClass(/is-pending/u);
+    await expect(pending.locator(".rn-release-date")).toHaveText("即將發布");
+  }
+
+  const first = page.getByTestId("remake-changelog-1.0.0");
+  await expect(first.locator(".rn-release-date")).toHaveText("2026-11-08");
+  await expect(first).toContainText("交響");
+  await expect(first.locator(".rn-note-id").first()).toHaveText("REMAKE-181");
+  await expect(page.getByTestId("remake-changelog-1.3.0").locator(".rn-release-item ul li"))
+    .toHaveCount(2);
+  await expect(page.locator(".rn-changelog-closing")).toContainText("1.0.0 以前為開發預覽版本");
+  await expect(page.getByTestId("remake-changelog-0.16.0")).toHaveCount(0);
+
+  const body = page.getByTestId("remake-notes-body");
+  for (const term of ["宿主", "stableRemake", "release-history", "v133"]) {
+    await expect(body).not.toContainText(term);
+  }
+  await captureVisualAudit(page.locator(".rn-dialog"), {
+    path: "artifacts/playwright/remake-changelog-desktop.png",
+  });
+
+  await page.getByTestId("remake-notes-language-simplified").click();
+  await expect(page.getByTestId("remake-notes-tab-changelog")).toHaveText("更新记录");
+  await expect(page.getByTestId("remake-notes")).toHaveAttribute("lang", "zh-Hans");
+  await expect(changelog.locator(".rn-release-item").first()).toContainText("「更新记录」分页");
+  await expect(page.getByTestId("remake-notes-version")).toHaveText(`v${version}`);
 });
 
 test("REMAKE-124 說明龍類首領可中毒並使用三分之一規則", async ({ page }) => {

@@ -34,7 +34,7 @@ export const HOST_OVERLAYS: readonly HostOverlayEntry[] = [
   {
     id: "remake-notes",
     label: "復刻說明",
-    hint: "Bug 修復、功能增強、平衡性調整、操作說明與免責聲明。",
+    hint: "Bug 修復、功能增強、平衡性調整、操作說明、更新記錄與免責聲明。",
     load: async () => {
       const panel = await import("./remake-notes/panel");
       return {

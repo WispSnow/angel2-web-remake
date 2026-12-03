@@ -1,4 +1,13 @@
+import { readFileSync } from "node:fs";
 import { defineConfig } from "vite";
+
+/**
+ * 「復刻說明」標題旁的版本號。`package.json` 是發行版本的唯一來源（`pnpm release:version` 與
+ * Tauri 設定保持一致），構建時注入為常數，執行期不讀取任何檔案。
+ */
+const appVersion = String(
+  (JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: unknown }).version,
+);
 
 const developmentInputs = {
   game: "index.html",
@@ -15,6 +24,7 @@ const developmentInputs = {
 export default defineConfig(({ mode }) => {
   const releaseBuild = mode === "release";
   return {
+    define: { __APP_VERSION__: JSON.stringify(appVersion) },
     server: { port: 4173, strictPort: true },
     preview: { port: 4173, strictPort: true },
     build: {
