@@ -53,7 +53,7 @@ import { stagedRenderAssetAvailable } from "./staged-render-asset-cache";
 import { fullCombatImageAvailable } from "./full-combat-image-cache";
 import { MUSIC_BOX_TRACKS, musicBoxProgram } from "./content/music-box";
 import { stageRemixMusicUrls } from "./content/music-remix";
-import { gateLeadVoiceUrls, gateVoiceUrls } from "./content/voice-catalog";
+import { gateLeadVoiceUrls, gateVoiceUrls, type VoiceGate } from "./content/voice-catalog";
 import { STAGE49_STORY_PAGES } from "./content/stage49-ending";
 import type { MusicProgram } from "./music-transport";
 import {
@@ -6508,8 +6508,9 @@ export class GameController {
     this.emit();
   }
 
-  /** 語音片段屬於哪個資源門：結局路由或當前關卡。 */
-  get voiceGate(): StageId | "ending" {
+  /** 獨立戰鬥沿用第 1 關的關卡 ID，語音依獨立場景準備。 */
+  get voiceGate(): VoiceGate {
+    if (!this.campaignPersistenceEnabled) return "standalone";
     return this.phase === "ending" ? "ending" : this.battle.stage.id;
   }
 

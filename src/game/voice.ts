@@ -12,8 +12,10 @@ import {
   voiceLineFor,
   type VoiceClip,
   type VoiceCue,
+  type VoiceGate,
   type VoiceNarrationClip,
 } from "./content/voice-catalog";
+import { OUTCOME_FEEDBACK_PORTRAIT, OUTCOME_FEEDBACK_TEXT } from "./content/outcome-feedback";
 import type { DialoguePage } from "./types";
 import { hasEncodedVoice, retainEncodedVoice, VoiceTransport, type VoiceTransportState } from "./voice-transport";
 
@@ -28,6 +30,12 @@ const LOOKAHEAD_PAGES = 4;
  * 解碼超過這個時間就放棄這一句（窗口照原版時序收起）。
  */
 const LINE_LATE_START_LIMIT_MS = 500;
+
+// 結果窗與撤退確認一律由妮雅說，即使獨立戰場的編成裡沒有她。
+const STANDALONE_FEEDBACK_VOICE_URLS = (["victory", "defeat", "retreat"] as const).flatMap((kind) => {
+  const cue = voiceLineFor(OUTCOME_FEEDBACK_PORTRAIT, OUTCOME_FEEDBACK_TEXT[kind]);
+  return cue ? [cue.source] : [];
+});
 
 /**
  * 進關資源門收起前要先解碼的片段：每段劇情的第一個有語音頁，加上目前停在的劇情頁與其後
@@ -64,7 +72,7 @@ interface VoicedPage {
  */
 export class VoiceDirector {
   private readonly transport: VoiceTransport;
-  private requestedGate?: string;
+  private requestedGate?: VoiceGate;
   private gateDownload?: Promise<void>;
   private readonly retainedUrls = new Set<string>();
   private readonly lineVoiceUrls = new Set<string>();
@@ -293,7 +301,9 @@ export class VoiceDirector {
     const signature = [...portraits].sort((a, b) => a - b).join(",");
     if (signature === this.lineSignature && this.lineVoiceUrls.size > 0) return;
     this.lineSignature = signature;
-    const fresh = battleLineVoiceUrls(portraits, this.controller.voiceVolume)
+    const urls = battleLineVoiceUrls(portraits, this.controller.voiceVolume);
+    if (this.requestedGate === "standalone") urls.unshift(...STANDALONE_FEEDBACK_VOICE_URLS);
+    const fresh = [...new Set(urls)]
       .filter((url) => !this.lineVoiceUrls.has(url));
     if (fresh.length === 0) return;
     for (const url of fresh) {

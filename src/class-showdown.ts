@@ -2,7 +2,6 @@ import "./capture-preload";
 import "./styles.css";
 import { assertCaptureParameters, beginLabCapture } from "./game/capture/lab-capture";
 import "./class-showdown.css";
-import { AudioManager } from "./game/audio";
 import type { ArenaLevel } from "./game/arena-session";
 import {
   CLASS_SHOWDOWN_CLASS_IDS,
@@ -16,6 +15,7 @@ import { TECHNIQUE_LAB_UNIT_ASSETS } from "./game/content/technique-lab.generate
 import { GameController } from "./game/controller";
 import { startPhaser } from "./game/phaser/BattleScene";
 import { ArenaBattle, createArenaRuntime } from "./game/simulation/arena-battle";
+import { createStandaloneBattleAudio, prepareStandaloneBattleSoundEffects } from "./game/standalone-battle-audio";
 import type { Difficulty } from "./game/types";
 import { mountUi } from "./game/ui";
 
@@ -30,6 +30,8 @@ assertCaptureParameters(root);
 /** 錄製模式（`capture=1`）：乾淨畫面與準備門；操作由錄製工具自己做。 */
 const capture = beginLabCapture("class-showdown");
 const toolbar = requiredDocumentElement<HTMLElement>("#class-showdown-toolbar");
+
+prepareStandaloneBattleSoundEffects();
 
 let mode: "setup" | "battle" = "setup";
 let level: ArenaLevel = 3;
@@ -161,7 +163,7 @@ function startBattle(): void {
     `全職業對陣開始：${CLASS_SHOWDOWN_CLASS_IDS.length} 組、${placements.length} 名單位。`,
   );
   capture?.attachController(controller);
-  const audio = new AudioManager(controller, root, true);
+  const audio = createStandaloneBattleAudio(controller, root);
   const destroyUi = mountUi(root, controller, audio);
   const game = startPhaser(controller);
   toolbar.hidden = false;

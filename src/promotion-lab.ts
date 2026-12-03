@@ -3,7 +3,6 @@ import "./styles.css";
 import { assertCaptureParameters, beginLabCapture } from "./game/capture/lab-capture";
 import "./class-showdown.css";
 import "./promotion-lab.css";
-import { AudioManager } from "./game/audio";
 import {
   PROMOTION_LAB_CLASS_IDS,
   PROMOTION_LAB_ENVIRONMENT,
@@ -19,6 +18,7 @@ import { TECHNIQUE_LAB_UNIT_ASSETS } from "./game/content/technique-lab.generate
 import { GameController } from "./game/controller";
 import { startPhaser } from "./game/phaser/BattleScene";
 import { ArenaBattle, createArenaRuntime } from "./game/simulation/arena-battle";
+import { createStandaloneBattleAudio, prepareStandaloneBattleSoundEffects } from "./game/standalone-battle-audio";
 import type { Difficulty } from "./game/types";
 import { mountUi } from "./game/ui";
 
@@ -33,6 +33,8 @@ assertCaptureParameters(root);
 /** 錄製模式（`capture=1`）：乾淨畫面與準備門；操作由錄製工具自己做。 */
 const capture = beginLabCapture("promotion-lab");
 const toolbar = requiredDocumentElement<HTMLElement>("#promotion-lab-toolbar");
+
+prepareStandaloneBattleSoundEffects();
 
 let mode: "setup" | "battle" = "setup";
 let difficulty: Difficulty = 0;
@@ -153,7 +155,7 @@ function startBattle(): void {
     `轉職觸發測試開始：${PROMOTION_LAB_CLASS_IDS.length} 組雙方都只差 1 經驗。`,
   );
   capture?.attachController(controller);
-  const audio = new AudioManager(controller, root, true);
+  const audio = createStandaloneBattleAudio(controller, root);
   const destroyUi = mountUi(root, controller, audio);
   const game = startPhaser(controller);
   toolbar.hidden = false;

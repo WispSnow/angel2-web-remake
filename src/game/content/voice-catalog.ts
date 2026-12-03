@@ -28,6 +28,8 @@ export interface VoiceClip {
   readonly lead?: true;
 }
 
+export type VoiceGate = VoiceClip["gate"] | "standalone";
+
 /** `REMAKE-189` 旁白片段：開場捲動字幕的一句或結局尾聲的一段。 */
 export interface VoiceNarrationClip {
   readonly key: string;
@@ -152,7 +154,7 @@ export function voiceCueForPage(page: DialoguePage | undefined): VoiceCue | unde
  * 某一關（或結局路由）用到的全部劇情片段 URL；結局路由另含尾聲旁白（`REMAKE-189`）。
  * 語音為「關」時為空，資源門不請求任何語音檔。
  */
-export function gateVoiceUrls(gate: StageId | "ending", volume: VoiceVolume): string[] {
+export function gateVoiceUrls(gate: VoiceGate, volume: VoiceVolume): string[] {
   if (volume === 0) return [];
   const story = VOICE_CLIPS.filter((clip) => clip.gate === gate).map((clip) => clip.source);
   if (gate !== "ending") return story;
@@ -163,7 +165,7 @@ export function gateVoiceUrls(gate: StageId | "ending", volume: VoiceVolume): st
  * 這一關（或結局路由）每段劇情的第一個有語音頁。資源門收起前先把它們解碼，
  * 劇情一開場就能開頁；語音為「關」時為空。
  */
-export function gateLeadVoiceUrls(gate: StageId | "ending", volume: VoiceVolume): string[] {
+export function gateLeadVoiceUrls(gate: VoiceGate, volume: VoiceVolume): string[] {
   if (volume === 0) return [];
   return VOICE_CLIPS.filter((clip) => clip.gate === gate && clip.lead === true).map((clip) => clip.source);
 }
