@@ -563,7 +563,9 @@ export function expertSpecialUtility(
         countEffectiveWizardHit(utility, affected, true);
         continue;
       }
-      if (!freezes) continue;
+      // REMAKE-221: original ice pushes and re-freezes a target that is already
+      // frozen, but that adds no control the board did not already have.
+      if (!freezes || affected.actionDisabled) continue;
       utility.control += 120 + threat;
       countEffectiveWizardHit(utility, affected, true);
       utility.targetThreat += threat;

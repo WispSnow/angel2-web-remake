@@ -764,7 +764,9 @@ function prepareIce(
   // or pushed. 2C..4C set the native success flag from the freeze loop before
   // any push (`1000:6A3A/6A4A`); 1C's stub never reloads that flag, which the
   // remake treats as a bug. Blocked targets (already frozen, guarded, immune)
-  // do not count, even when their guard is consumed.
+  // do not count, even when their guard is consumed. Under original ice an
+  // already frozen target is not blocked: the native freeze loop rewrites its
+  // bit and sets the flag (REMAKE-221).
   const experienceGained = targets.some(({ blocked }) => !blocked)
     ? trial.between(definition.experience.base + definition.experience.randomMinimum,
       definition.experience.base + definition.experience.randomMaximum)

@@ -48,8 +48,8 @@ export interface IcePlannedTarget {
    * target occupied when the range map was built. A target pushed onto a value-0
    * cell leaves the effect and keeps acting; one that cannot be pushed stays on a
    * positive-value cell and freezes as before. Under `REMAKE-216`'s original-ice
-   * option every unblocked target freezes wherever it lands, as the native loop
-   * writes the bit before any push.
+   * option every unblocked target freezes, as the native loop writes the bit
+   * before any push — and `REMAKE-221` confirms no native push leaves the effect.
    */
   readonly freezes: boolean;
   readonly blocked: boolean;
@@ -62,6 +62,25 @@ export interface IceDisplacementPlan {
 }
 
 const positionKey = ({ x, y }: Position): string => `${x},${y}`;
+
+/** Push gate `1000:6948..696E`: only the target's own movement rule `99` refuses a cell. */
+const passableFor = (
+  unit: Pick<BattleUnit, "classId">,
+  position: Position,
+  battlefield: ActionBattlefield,
+): boolean => (movementRulesFor(unit.classId)[battlefield.terrainSlotAt(position)] ?? 99) < 99;
+
+const isClassImmune = (unit: Pick<BattleUnit, "classId">): boolean =>
+  unit.classId === "dragon" || unit.classId === "head" || unit.classId === "hand";
+
+const stationary = (unit: BattleUnit, blockReason: ActionBlockReason): IcePlannedTarget => ({
+  unit,
+  positionAfter: { x: unit.x, y: unit.y },
+  moved: false,
+  freezes: false,
+  blocked: true,
+  blockReason,
+});
 
 /**
  * REMAKE-171: the farthest distance from which an AI cast can still freeze a
@@ -83,10 +102,9 @@ export function iceAiFreezeReach(actionId: IceActionId): number {
  * never value a cast that its own resolution would turn into a pure shove.
  * Pure: it reads public simulation state only and never touches the gameplay RNG.
  *
- * `REMAKE-216`: with `rules.originalIce` the plan is the native one — the fixed
- * down/up/left/right scan and a freeze on every unblocked target, pushed out of
- * the effect or not. Range geometry, processing order, the strictly-lower and
- * value-0 destination rule and the three immunity chains are shared.
+ * `REMAKE-216`: with `rules.originalIce` the plan is the native one — see
+ * `planNativeIce`. Range geometry, the in-range target set and the magic-guard
+ * and dragon/head/hand chains are shared.
  */
 export function planIceDisplacement(
   actionId: IceActionId,
@@ -99,7 +117,6 @@ export function planIceDisplacement(
   cachedEffect?: NumericRangeMap,
   rules?: BattleRuleOptions,
 ): IceDisplacementPlan {
-  const originalIce = rules?.originalIce === true;
   const definition = BATTLE_ACTION_DEFINITIONS[actionId];
   const effect = cachedEffect ?? techniqueEffectRange(
     center,
@@ -107,67 +124,148 @@ export function planIceDisplacement(
     battlefield.height,
     definition.range.effectRadius,
   );
-  const occupied = new Set(units.map(positionKey));
-
-  const targets = units
+  const inRange = units
     .filter((unit) => unit.side !== actor.side && effect.valueAt(unit) > 0)
     .sort((left, right) => left.y * battlefield.width + left.x
-      - (right.y * battlefield.width + right.x))
-    .map<IcePlannedTarget>((unit) => {
-      const alreadyFrozen = unit.actionDisabled;
-      const guarded = unit.statuses.magicGuard > 0;
-      const classImmune = unit.classId === "dragon"
-        || unit.classId === "head"
-        || unit.classId === "hand";
-      const blocked = alreadyFrozen || guarded || classImmune;
-      const blockReason: ActionBlockReason | undefined = alreadyFrozen
-        ? "frozen"
-        : guarded
-          ? "magicGuard"
-          : classImmune
-            ? "classImmune"
-            : undefined;
-      if (blocked) {
-        return {
-          unit,
-          positionAfter: { x: unit.x, y: unit.y },
-          moved: false,
-          freezes: false,
-          blocked,
-          blockReason,
-        };
-      }
-
-      const currentValue = effect.valueAt(unit);
-      const movementRules = movementRulesFor(unit.classId);
-      // REMAKE-096: every orthogonal push gains exactly one range value, so the
-      // candidates are all equidistant and the angle order is the whole ordering
-      // — the closest direction first, then the rest as its fallback.
-      const offsets = originalIce
-        ? DISPLACEMENT_OFFSETS
-        : radialOffsetOrder(unit.x - center.x, unit.y - center.y);
-      const destination = offsets
-        .map((offset) => ({ x: unit.x + offset.x, y: unit.y + offset.y }))
-        .find((position) => effect.contains(position)
-          && effect.valueAt(position) < currentValue
-          && !occupied.has(positionKey(position))
-          && (movementRules[battlefield.terrainSlotAt(position)] ?? 99) < 99);
-
-      let positionAfter: Position = { x: unit.x, y: unit.y };
-      if (destination) {
-        occupied.delete(positionKey(unit));
-        occupied.add(positionKey(destination));
-        positionAfter = destination;
-      }
-      return {
-        unit,
-        positionAfter,
-        moved: Boolean(destination),
-        freezes: originalIce || effect.valueAt(positionAfter) > 0,
-        blocked,
-        blockReason,
-      };
-    });
-
+      - (right.y * battlefield.width + right.x));
+  const targets = rules?.originalIce === true
+    ? planNativeIce(center, inRange, units, effect, battlefield)
+    : planRemakeIce(center, inRange, units, effect, battlefield);
   return { effect, targets };
+}
+
+/**
+ * The remake's single pass (`REMAKE-013`/`REMAKE-036`/`REMAKE-094`/`REMAKE-096`):
+ * row-major order, one radial push per target, value 0 is a legal destination,
+ * and the freeze follows the landing cell. An already frozen target is left
+ * alone (`REMAKE-013` does not stack the freeze).
+ */
+function planRemakeIce(
+  center: Position,
+  inRange: readonly BattleUnit[],
+  units: readonly BattleUnit[],
+  effect: NumericRangeMap,
+  battlefield: ActionBattlefield,
+): IcePlannedTarget[] {
+  const occupied = new Set(units.map(positionKey));
+  return inRange.map((unit) => {
+    if (unit.actionDisabled) return stationary(unit, "frozen");
+    if (unit.statuses.magicGuard > 0) return stationary(unit, "magicGuard");
+    if (isClassImmune(unit)) return stationary(unit, "classImmune");
+
+    const currentValue = effect.valueAt(unit);
+    // REMAKE-096: every orthogonal push gains exactly one range value, so the
+    // candidates are all equidistant and the angle order is the whole ordering
+    // — the closest direction first, then the rest as its fallback.
+    const destination = radialOffsetOrder(unit.x - center.x, unit.y - center.y)
+      .map((offset) => ({ x: unit.x + offset.x, y: unit.y + offset.y }))
+      .find((position) => effect.contains(position)
+        && effect.valueAt(position) < currentValue
+        && !occupied.has(positionKey(position))
+        && passableFor(unit, position, battlefield));
+
+    let positionAfter: Position = { x: unit.x, y: unit.y };
+    if (destination) {
+      occupied.delete(positionKey(unit));
+      occupied.add(positionKey(destination));
+      positionAfter = destination;
+    }
+    return {
+      unit,
+      positionAfter,
+      moved: Boolean(destination),
+      freezes: effect.valueAt(positionAfter) > 0,
+      blocked: false,
+    };
+  });
+}
+
+/** `1000:67C1` calls the scan `1000:6835` six times per ring, once per `UN/50` frame. */
+const NATIVE_ICE_SCANS_PER_RING = 6;
+
+/**
+ * `REMAKE-221`: the native resolution, read from `1000:6771` (2C..4C share it
+ * with 1C's stub).
+ *
+ * 1. `1000:69CA` freezes before anything moves: every enemy on a positive cell,
+ *    unless guarded (`[31ABh] & 8000h`) or `1P/2P/3P`. It never reads the ice
+ *    array, so an already frozen target is frozen again — and pushed below.
+ * 2. `1000:6814` takes the peak value `R` (the centre); `1000:67C1` then walks
+ *    the rings `R-1 .. 1`, scanning the board six times per ring. Each scan
+ *    (`1000:6835`) draws the cells equal to the ring and tries to push every
+ *    enemy standing on a cell *above* it. The smallest ring is 1, so a target on
+ *    the value-1 outer ring is never pushed, and the inner rings move first.
+ * 3. A push (`1000:68CA`/`690B`) tries down, up, left, right: the cell must not
+ *    be rule `99` for the target, must hold a strictly lower range value and
+ *    must be empty. The landing cell's range value is then zeroed
+ *    (`1000:69B6..69BE`), so a target moves at most one cell, and a pushed
+ *    target never reaches value 0 — neighbours of a value-2+ cell are positive.
+ *    A target that fails is tried again in every later scan, so it can follow
+ *    a neighbour that moved out after it.
+ *
+ * Two native details have no remake counterpart: the side-2 refusal on scene
+ * 37 (`1000:6936..6942`) only ever meets the head and hands, which are already
+ * immune; and the linear `±1` offsets wrap across rows at the map edge, which
+ * the remake keeps inside the board like every other push.
+ */
+function planNativeIce(
+  center: Position,
+  inRange: readonly BattleUnit[],
+  units: readonly BattleUnit[],
+  effect: NumericRangeMap,
+  battlefield: ActionBattlefield,
+): IcePlannedTarget[] {
+  const range = Uint8Array.from(effect.values);
+  const indexOf = ({ x, y }: Position): number => y * effect.width + x;
+  const occupied = new Set(units.map(positionKey));
+  const positions = new Map<string, Position>(inRange.map((unit) => [unit.id, { x: unit.x, y: unit.y }]));
+  const positionOf = (unit: BattleUnit): Position => positions.get(unit.id) ?? unit;
+  const blockReasonOf = (unit: BattleUnit): ActionBlockReason | undefined => unit.statuses.magicGuard > 0
+    ? "magicGuard"
+    : isClassImmune(unit)
+      ? "classImmune"
+      : undefined;
+  const movers = inRange.filter((unit) => blockReasonOf(unit) === undefined);
+
+  for (let ring = effect.valueAt(center) - 1; ring >= 1; ring -= 1) {
+    for (let scan = 0; scan < NATIVE_ICE_SCANS_PER_RING; scan += 1) {
+      // Only the target being scanned can move, and its landing cell reads 0
+      // afterwards, so the row-major order taken now holds for the whole scan.
+      const scanned = movers
+        .filter((unit) => (range[indexOf(positionOf(unit))] ?? 0) > ring)
+        .sort((left, right) => indexOf(positionOf(left)) - indexOf(positionOf(right)));
+      let anyMoved = false;
+      for (const unit of scanned) {
+        const from = positionOf(unit);
+        const value = range[indexOf(from)] ?? 0;
+        const destination = DISPLACEMENT_OFFSETS
+          .map((offset) => ({ x: from.x + offset.x, y: from.y + offset.y }))
+          .find((position) => effect.contains(position)
+            && passableFor(unit, position, battlefield)
+            && (range[indexOf(position)] ?? 0) < value
+            && !occupied.has(positionKey(position)));
+        if (!destination) continue;
+        occupied.delete(positionKey(from));
+        occupied.add(positionKey(destination));
+        positions.set(unit.id, destination);
+        range[indexOf(destination)] = 0;
+        anyMoved = true;
+      }
+      // The remaining scans of this ring would replay an unchanged board.
+      if (!anyMoved) break;
+    }
+  }
+
+  return inRange.map((unit) => {
+    const blockReason = blockReasonOf(unit);
+    if (blockReason) return stationary(unit, blockReason);
+    const positionAfter = positionOf(unit);
+    return {
+      unit,
+      positionAfter: { x: positionAfter.x, y: positionAfter.y },
+      moved: positionAfter.x !== unit.x || positionAfter.y !== unit.y,
+      freezes: true,
+      blocked: false,
+    };
+  });
 }

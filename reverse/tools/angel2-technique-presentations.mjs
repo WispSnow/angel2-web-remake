@@ -45,7 +45,7 @@ const CODE_SIGNATURES = [
   ["1000:6771", 24, "ice-common-loader", "25936af587bf40a0b40234cf72e6f610eaa92b9e163896605ba5726ee70003ec"],
   ["1000:67C1", 83, "ice-expansion-cycles-inner-to-outer", "6212a8955c43281f91f4685d12b00b372b0427d55d83eb13afc15ceb7f8ac89b"],
   ["1000:6814", 114, "ice-range-stage-and-ring-draw", "0d329434638cf643fa3905f6bcb34857acf1741b2602c0789b8af3c3b86f8aa7"],
-  ["1000:6886", 24, "apply-ice-displacement-after-presentation", "ba5c0e3d78ba0b7f106a1341940930e12e5071d0581357529dc4b9347224d3d7"],
+  ["1000:6886", 24, "consume-ice-magic-guard-after-presentation", "ba5c0e3d78ba0b7f106a1341940930e12e5071d0581357529dc4b9347224d3d7"],
   ["1000:5DA4", 16, "dispatch-area-recovery-tier", "77797eace7c1e7693752d37968de44c2941ae562c8645e748923c9c7b1507c5c"],
   ["1000:6EE0", 24, "area-recovery-presentation", "5dcb944b75258970653477bc0ca4559f4fac29b5bc81fdc6bc87a8110cd4781b"],
   ["1000:6F8E", 24, "area-recovery-stage-loop", "509c81cc4bb2e5ae0e14f6385bd6e2b1b99259b9d418ec5d032b57fc4e27fd9d"],
@@ -407,7 +407,7 @@ function buildPresentations(buffer) {
         fixedGraphicWaitNativeTicks: cycles * 60,
       };
     }),
-    settlementBoundary: "1000:6886 begins enemy scanning and displacement only after every expansion cycle; no life damage is applied",
+    settlementBoundary: "1000:69CA freezes every unguarded non-1P/2P/3P enemy before the first cycle; each scan 1000:6835 pushes enemies on cells above the current ring while drawing it, and every frame ends with the 0000:64A1 viewport redraw; 1000:6886 only consumes magic guard after the last cycle; no life damage is applied (2026-12-02: replaces '1000:6886 begins enemy scanning and displacement only after every expansion cycle')",
   };
 
   const fire1 = stage(buffer, "MAGIC/22", [0x6548, 0x6552, 0x655c, 0x6566, 0x6570, 0x657a, 0x6584], 10);
