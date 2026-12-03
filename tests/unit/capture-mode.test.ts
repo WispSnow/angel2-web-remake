@@ -163,7 +163,7 @@ describe("presentation preference overlay", () => {
       soundEnabled: false,
     }, false);
 
-    expect(loadDisplayPreferences(overlay)).toEqual({ imageScaling: "smooth", interfaceZoom: 150, portraitStyle: "hd" });
+    expect(loadDisplayPreferences(overlay)).toEqual({ imageScaling: "smooth", interfaceZoom: 150, portraitStyle: "hd", pointerSize: "medium" });
     expect(loadMusicPreferences(overlay)).toEqual({ musicVolume: 2, musicStyle: "orchestral" });
     // 語音從「關」打開時改回自動翻頁，與遊戲內一致。
     expect(loadVoicePreferences(overlay)).toEqual({ voiceVolume: 4, autoAdvance: true });
