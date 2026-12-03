@@ -27,6 +27,8 @@ interface GlideSample {
   top: string;
   menuHidden: boolean;
   cursorYielded: boolean;
+  /** 戰場畫布上生效的宿主游標；系統游標接手時滑行期間也必須讓位。 */
+  hostCursor: string;
 }
 
 declare global {
@@ -140,6 +142,7 @@ async function recordGlide(page: Page): Promise<void> {
     const sprite = document.querySelector<HTMLElement>("#command-menu-pointer")!;
     const menu = document.querySelector<HTMLElement>("#action-menu")!;
     const screen = document.querySelector<HTMLElement>("#logical-screen")!;
+    const battleCanvas = document.querySelector<HTMLElement>("#phaser-root canvas")!;
     const log: GlideSample[] = [];
     window.__glideSamples = log;
     const snapshot = () => log.push({
@@ -148,6 +151,7 @@ async function recordGlide(page: Page): Promise<void> {
       top: sprite.style.top,
       menuHidden: menu.hidden,
       cursorYielded: screen.dataset.pointerGlide === "true",
+      hostCursor: getComputedStyle(battleCanvas).cursor,
     });
     const observer = new MutationObserver(snapshot);
     observer.observe(sprite, { attributes: true, attributeFilter: ["style", "hidden"] });
@@ -183,8 +187,10 @@ test("keyboard activation retains the native pointer glide when a start point is
   const canvas = page.getByTestId("battle-canvas");
   await expect(canvas).toBeVisible();
 
-  // 先把戰場焦點與已知宿主指標都放到妮雅，再用鍵盤開選單。
+  // 先把戰場焦點與已知宿主指標都放到妮雅，再用鍵盤開選單。指標在畫面中間，平常由
+  // 按遊戲倍率畫好的系統游標顯示（`native-pointer-hardware.ts`）。
   await canvas.hover({ position: await unitCanvasPosition(page, "1:0") });
+  await expect(page.locator("#logical-screen")).toHaveAttribute("data-native-pointer", "hardware");
   const actionMenu = page.getByTestId("action-menu");
   await recordGlide(page);
   await page.keyboard.press("Space");
@@ -193,10 +199,11 @@ test("keyboard activation retains the native pointer glide when a start point is
   const samples = await glideSamples(page);
   const gliding = samples.filter((sample) => sample.cursorYielded);
   expect(gliding.length).toBeGreaterThan(0);
-  // 滑行期間方框還沒出現，宿主游標也已經讓位給精靈。
+  // 滑行期間方框還沒出現，系統游標也已經讓位給滑行的手形精靈，畫面上只有一隻手。
   for (const sample of gliding) {
     expect(sample.menuHidden).toBe(true);
     expect(sample.spriteHidden).toBe(false);
+    expect(sample.hostCursor).toBe("none");
   }
   expect(new Set(gliding.map((sample) => `${sample.left}|${sample.top}`)).size)
     .toBeGreaterThan(1);

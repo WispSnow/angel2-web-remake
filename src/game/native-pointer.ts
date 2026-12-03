@@ -4,44 +4,33 @@
  * 原版的鼠标本来就是软件光标：模块 29 每次更新都经 `0000:F859` 把 `A/0001` 的一帧画进
  * 画面（`reverse/notes/input-and-battle-ui.md`），所以它永远和游戏像素同一个倍率。宿主
  * CSS 游标只按图片固有尺寸显示，逻辑画面的 `transform` 放大不会带上它；浏览器还把自定义
- * 游标限制在 128 px 以内，超过 32 px 的游标碰到视口边缘就会被换成后备游标。这里改在画面内画
- * 一个精灵并藏起宿主游标：精灵跟着逻辑画面一起变换，任何缩放来源下都与游戏像素同倍率，
- * 也跟随「畫面縮放」的锐利／平滑设置。
+ * 游标限制在 128 px 以内，伸出视口的游标会被换成后备游标。这里改在画面内画一个精灵并藏起
+ * 宿主游标：精灵跟着逻辑画面一起变换，任何缩放来源下都与游戏像素同倍率，也跟随「畫面縮放」
+ * 的锐利／平滑设置。
  *
- * 精灵只负责表现，命中判定仍由真实指针事件决定。触控不显示精灵；指针离开画面、或在新
+ * 精灵比系统游标晚两三帧上屏。能交给宿主的地方（鼠标、页面没有缩放、游标完全落在视口内），
+ * 改由 `native-pointer-hardware.ts` 按游戏倍率画好的系统游标显示同一帧，画面标
+ * `data-native-pointer="hardware"`；其余地方仍是精灵，标 `"sprite"`。
+ *
+ * 两者都只负责表现，命中判定仍由真实指针事件决定。触控不显示指针；指针离开画面、或在新
  * 画面里还没有已知位置时，交回 `styles.css` 里原有的宿主游标规则。
  */
 import {
-  DIAGONAL_EDGE_SCROLL_CURSOR_ART,
+  NATIVE_POINTER_SPRITES,
   applyDiagonalEdgeScrollCursors,
   type BattlePointerCursor,
 } from "./edge-scroll-cursors";
+import {
+  hardwareCursorAvailable,
+  hardwareCursorFits,
+  hardwareCursorProperty,
+  hardwareCursorSet,
+  onHardwareCursorArtReady,
+  type HardwareCursorSet,
+} from "./native-pointer-hardware";
 import { LOGICAL_SCREEN_HEIGHT, LOGICAL_SCREEN_WIDTH } from "./scaling-constants";
 
-export interface NativePointerSprite {
-  readonly width: number;
-  readonly height: number;
-  /** 与 `styles.css` 宿主游标声明的热点相同。 */
-  readonly hotspot: Readonly<{ x: number; y: number }>;
-}
-
-const diagonal = (cursor: keyof typeof DIAGONAL_EDGE_SCROLL_CURSOR_ART): NativePointerSprite => {
-  const art = DIAGONAL_EDGE_SCROLL_CURSOR_ART[cursor];
-  return { width: art.rows[0].length, height: art.rows.length, hotspot: art.hotspot };
-};
-
-/** 尺寸取自 `A/0001` frame 0–4（`input-ui.json#battleCursor.mouse.pointerArt`）。 */
-export const NATIVE_POINTER_SPRITES: Readonly<Record<BattlePointerCursor, NativePointerSprite>> = {
-  hand: { width: 24, height: 24, hotspot: { x: 3, y: 2 } },
-  up: { width: 24, height: 20, hotspot: { x: 12, y: 0 } },
-  down: { width: 24, height: 19, hotspot: { x: 12, y: 18 } },
-  left: { width: 24, height: 19, hotspot: { x: 0, y: 9 } },
-  right: { width: 24, height: 18, hotspot: { x: 23, y: 9 } },
-  "up-left": diagonal("up-left"),
-  "up-right": diagonal("up-right"),
-  "down-left": diagonal("down-left"),
-  "down-right": diagonal("down-right"),
-};
+export { NATIVE_POINTER_SPRITES, type NativePointerSprite } from "./edge-scroll-cursors";
 
 const isBattlePointerCursor = (value: string | undefined): value is BattlePointerCursor =>
   value !== undefined && Object.hasOwn(NATIVE_POINTER_SPRITES, value);
@@ -102,25 +91,38 @@ export function mountNativePointer(screen: HTMLElement): NativePointer {
 
   let cursor: BattlePointerCursor = "hand";
   let target: Element | null = null;
+  let installedCursors: HardwareCursorSet | undefined;
+  /** 系统游标换回精灵时，等精灵上屏再藏系统游标的那次 `requestAnimationFrame`。 */
+  let handover = 0;
+
+  const cancelHandover = () => {
+    if (handover !== 0) cancelAnimationFrame(handover);
+    handover = 0;
+  };
 
   const hide = () => {
+    cancelHandover();
     sprite.hidden = true;
     delete screen.dataset.nativePointer;
   };
 
-  const render = () => {
-    // 触控没有悬停位置，也就没有游标可画。
-    const placement = lastPointer?.inside && lastPointer.pointerType !== "touch"
-      ? nativePointerPlacement(
-        { x: lastPointer.clientX, y: lastPointer.clientY },
-        screen.getBoundingClientRect(),
-        cursor,
-      )
-      : undefined;
-    if (!placement) {
-      hide();
-      return;
+  /** 当前倍率的系统游标，写进 `styles.css` 读取的变量；这次不能用时回传 `undefined`。 */
+  const hardwareCursors = (screenBox: DOMRect, resolution: number): HardwareCursorSet | undefined => {
+    if (!hardwareCursorAvailable()) return undefined;
+    // 整数模式下是整数；其余模式只保留到万分之一，免得浮点尾数让同一倍率反复重画。
+    const deviceScale = Math.round(screenBox.width / LOGICAL_SCREEN_WIDTH * resolution * 1e4) / 1e4;
+    const smooth = document.documentElement.dataset.imageScaling === "smooth";
+    const cursors = hardwareCursorSet(deviceScale, resolution, smooth);
+    if (cursors && cursors !== installedCursors) {
+      for (const [frame, { cursor: declaration }] of cursors) {
+        screen.style.setProperty(hardwareCursorProperty(frame), declaration);
+      }
+      installedCursors = cursors;
     }
+    return cursors;
+  };
+
+  const showSprite = (placement: Readonly<{ x: number; y: number }>) => {
     // 结尾统计、剧情等画面会整片重写逻辑画面的子节点，精灵要跟着回到画面里。
     if (sprite.parentElement !== screen) screen.append(sprite);
     const { width, height } = NATIVE_POINTER_SPRITES[cursor];
@@ -129,7 +131,51 @@ export function mountNativePointer(screen: HTMLElement): NativePointer {
     sprite.style.height = `${height}px`;
     sprite.style.transform = `translate(${placement.x}px, ${placement.y}px)`;
     sprite.hidden = false;
-    screen.dataset.nativePointer = "sprite";
+    const mode = screen.dataset.nativePointer;
+    if (mode === "sprite") return;
+    if (mode !== "hardware") {
+      screen.dataset.nativePointer = "sprite";
+      return;
+    }
+    // 从系统游标换回精灵：精灵要过两三帧才上屏，先留着系统游标，等精灵画出来再藏，
+    // 交接时不会有一下什么都看不到。
+    if (handover !== 0) return;
+    handover = requestAnimationFrame(() => {
+      handover = requestAnimationFrame(() => {
+        handover = 0;
+        if (!sprite.hidden) screen.dataset.nativePointer = "sprite";
+      });
+    });
+  };
+
+  const render = () => {
+    const pointer = lastPointer;
+    const screenBox = screen.getBoundingClientRect();
+    // 触控没有悬停位置，也就没有游标可画。
+    const placement = pointer?.inside && pointer.pointerType !== "touch"
+      ? nativePointerPlacement({ x: pointer.clientX, y: pointer.clientY }, screenBox, cursor)
+      : undefined;
+    if (!pointer || !placement) {
+      hide();
+      return;
+    }
+    const resolution = window.devicePixelRatio || 1;
+    const cursors = pointer.pointerType === "mouse" ? hardwareCursors(screenBox, resolution) : undefined;
+    const layout = cursors?.get(cursor)?.layout;
+    const root = screen.ownerDocument.documentElement;
+    if (layout && hardwareCursorFits(
+      { x: pointer.clientX, y: pointer.clientY },
+      { width: root.clientWidth, height: root.clientHeight },
+      layout,
+      resolution,
+    )) {
+      // 指针移动时每次都走到这里；值没变就不写，免得每次移动都给观察者排一笔变动记录。
+      cancelHandover();
+      if (!sprite.hidden) sprite.hidden = true;
+      if (screen.dataset.nativePointer !== "hardware") screen.dataset.nativePointer = "hardware";
+      return;
+    }
+    showSprite(placement);
   };
 
   /** 只有战场画布会报告边缘箭头，其他元素一律是手指。 */
@@ -188,6 +234,8 @@ export function mountNativePointer(screen: HTMLElement): NativePointer {
     if (!sprite.hidden && sprite.parentElement !== screen) screen.append(sprite);
   });
   childObserver.observe(screen, { childList: true });
+  // 系统游标的原图第一次读好时，指针多半停着没动；就地换成系统游标，不必等下一次移动。
+  const unsubscribeArt = onHardwareCursorArtReady(render);
 
   render();
 
@@ -200,8 +248,13 @@ export function mountNativePointer(screen: HTMLElement): NativePointer {
       screen.removeEventListener("pointerleave", leave);
       cursorObserver.disconnect();
       childObserver.disconnect();
+      unsubscribeArt();
+      cancelHandover();
       sprite.remove();
       delete screen.dataset.nativePointer;
+      for (const frame of installedCursors?.keys() ?? []) {
+        screen.style.removeProperty(hardwareCursorProperty(frame));
+      }
     },
   };
 }

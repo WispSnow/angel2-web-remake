@@ -8,10 +8,10 @@ import {
 } from "../../src/game/save";
 import {
   DIAGONAL_EDGE_SCROLL_CURSOR_ART,
+  NATIVE_POINTER_SPRITES,
   type BattlePointerCursor,
   type DiagonalEdgeScrollCursor,
 } from "../../src/game/edge-scroll-cursors";
-import { NATIVE_POINTER_SPRITES } from "../../src/game/native-pointer";
 import {
   drawnFrame,
   drawnFrames,
@@ -22,6 +22,7 @@ import { attackOnlyAdjacentEnemy, chooseUnitCommand, enterAttackTargeting } from
 import { activeDialogueRecord, skipStoryDialogue } from "./dialogue-controls";
 import { expectMenuOpen, settleMenuAnimation } from "./menu-controls";
 import { pinNativeLineCoin, setNativeLineCoin } from "./native-line-coin";
+import { readHardwarePointer } from "./pointer-controls";
 import { decodeScreenshot } from "./screenshot-pixels";
 import { skipOpeningToTitle } from "./startup-controls";
 import { captureVisualAudit } from "./visual-audit";
@@ -2775,11 +2776,12 @@ test("RHP-04: grid, edge-scroll and portrait objects control persistent presenta
   await expect(canvas).toHaveAttribute("data-grid-line-count", "0");
 
   /**
-   * What the player sees at `position`: the in-screen pointer sprite (frame, image
-   * and placement against its hotspot, one logical pixel per CSS pixel here) with
-   * the host cursor hidden underneath, plus the host cursor rule that stands in
-   * whenever the sprite has no position yet, read by lifting the takeover for one
-   * synchronous style read.
+   * What the player sees at `position`: the system cursor drawn from the same
+   * A/0001 frame (or the remake's diagonal pixel table) at the game scale, one
+   * logical pixel per CSS pixel here, with the in-screen sprite hidden, so it
+   * moves without the sprite's frame of lag; plus the host cursor rule that
+   * stands in whenever no pointer position is known yet, read by lifting the
+   * takeover for one synchronous style read.
    */
   const pointerPresentation = async (
     position: { x: number; y: number },
@@ -2787,31 +2789,27 @@ test("RHP-04: grid, edge-scroll and portrait objects control persistent presenta
   ) => {
     await canvas.hover({ position });
     await expect(canvas).toHaveAttribute("data-native-pointer-cursor", cursor);
-    const sprite = page.getByTestId("native-pointer");
-    await expect(sprite).toBeVisible();
-    await expect(sprite).toHaveAttribute("data-frame", cursor);
-    const read = await canvas.evaluate((element, cursorName) => {
+    await expect(page.getByTestId("game-screen")).toHaveAttribute("data-native-pointer", "hardware");
+    await expect(page.getByTestId("native-pointer")).toBeHidden();
+    const hardware = await readHardwarePointer(canvas, cursor, NATIVE_POINTER_SPRITES[cursor].hotspot, 1);
+    expect(hardware).toMatchObject({ resolution: 1, matchesArt: true });
+    expect(hardware.hotspotInArt).toEqual(hardware.expectedHotspotInArt);
+    return canvas.evaluate((element, cursorName) => {
       const screen = element.closest<HTMLElement>(".logical-screen")!;
-      const pointer = screen.querySelector<HTMLElement>(".native-pointer")!;
-      const screenBox = screen.getBoundingClientRect();
-      const box = pointer.getBoundingClientRect();
-      const hostWhileSprite = getComputedStyle(element).cursor;
       screen.removeAttribute("data-native-pointer");
       const hostFallback = getComputedStyle(element).cursor;
-      screen.dataset.nativePointer = "sprite";
+      screen.dataset.nativePointer = "hardware";
+      const style = getComputedStyle(screen);
       const source = cursorName === "hand" ? "--native-cursor-hand-source" : `--native-cursor-${cursorName}-source`;
       return {
-        box: { x: box.left - screenBox.left, y: box.top - screenBox.top, width: box.width, height: box.height },
-        image: getComputedStyle(pointer).backgroundImage,
-        source: getComputedStyle(pointer).getPropertyValue(source),
-        hostWhileSprite,
+        art: style.getPropertyValue(
+          cursorName === "hand" ? "--native-cursor-hand-image"
+            : cursorName.includes("-") ? `--edge-scroll-cursor-${cursorName}-image` : `--native-cursor-${cursorName}-image`,
+        ).trim(),
+        source: style.getPropertyValue(source),
         hostFallback,
       };
     }, cursor);
-    const { width, height, hotspot } = NATIVE_POINTER_SPRITES[cursor];
-    expect(read.box).toEqual({ x: position.x - hotspot.x, y: position.y - hotspot.y, width, height });
-    expect(read.hostWhileSprite).toBe("none");
-    return read;
   };
   const expectNativePointer = async (
     position: { x: number; y: number },
@@ -2822,8 +2820,9 @@ test("RHP-04: grid, edge-scroll and portrait objects control persistent presenta
     const read = await pointerPresentation(position, cursor);
     await expect(canvas).toHaveAttribute("data-native-pointer-frame", String(frame));
     // The stage pack stages the pointer art as opaque object URLs; the companion
-    // `--*-source` variable names the A/0001 file behind them.
-    expect(read.image).toContain("blob:");
+    // `--*-source` variable names the A/0001 file behind them. The system cursor
+    // above was matched pixel for pixel against that staged art.
+    expect(read.art).toContain("blob:");
     expect(read.source).toContain(asset);
     expect(read.hostFallback).toContain("blob:");
   };
@@ -2837,7 +2836,7 @@ test("RHP-04: grid, edge-scroll and portrait objects control persistent presenta
     const read = await pointerPresentation(position, cursor);
     await expect(canvas).not.toHaveAttribute("data-native-pointer-frame");
     const art = DIAGONAL_EDGE_SCROLL_CURSOR_ART[cursor];
-    const image = /^url\("data:image\/png;base64,([^"]+)"\)$/u.exec(read.image);
+    const image = /^url\("data:image\/png;base64,([^"]+)"\)$/u.exec(read.art);
     const fallback = /^url\("data:image\/png;base64,([^"]+)"\) (\d+) (\d+), ([a-z-]+)$/u.exec(read.hostFallback);
     expect(fallback?.[1]).toBe(image?.[1]);
     expect(fallback?.slice(2)).toEqual([String(art.hotspot.x), String(art.hotspot.y), art.fallback]);

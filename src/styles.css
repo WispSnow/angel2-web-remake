@@ -617,6 +617,37 @@ canvas { image-rendering: var(--image-rendering, pixelated) !important; }
 .native-pointer[data-frame="down-right"] { --native-pointer-image: var(--edge-scroll-cursor-down-right-image); }
 .logical-screen[data-native-pointer="sprite"],
 .logical-screen[data-native-pointer="sprite"] * { cursor: none !important; }
+/* 系统游标接手（`native-pointer-hardware.ts`）：同一帧按当前倍率画成的 `image-set()` 游标，
+   没有精灵那两三帧的延迟。帧的选法与精灵一致：报告了边缘方向的元素用箭头，其余一律手指。
+   键盘开选单的指针滑行期间不接手，由下面的滑行规则藏起游标。 */
+.logical-screen[data-native-pointer="hardware"]:not([data-pointer-glide="true"]),
+.logical-screen[data-native-pointer="hardware"]:not([data-pointer-glide="true"]) * {
+  cursor: var(--native-pointer-hardware-hand, none) !important;
+}
+.logical-screen[data-native-pointer="hardware"]:not([data-pointer-glide="true"]) [data-native-pointer-cursor="up"] {
+  cursor: var(--native-pointer-hardware-up, none) !important;
+}
+.logical-screen[data-native-pointer="hardware"]:not([data-pointer-glide="true"]) [data-native-pointer-cursor="down"] {
+  cursor: var(--native-pointer-hardware-down, none) !important;
+}
+.logical-screen[data-native-pointer="hardware"]:not([data-pointer-glide="true"]) [data-native-pointer-cursor="left"] {
+  cursor: var(--native-pointer-hardware-left, none) !important;
+}
+.logical-screen[data-native-pointer="hardware"]:not([data-pointer-glide="true"]) [data-native-pointer-cursor="right"] {
+  cursor: var(--native-pointer-hardware-right, none) !important;
+}
+.logical-screen[data-native-pointer="hardware"]:not([data-pointer-glide="true"]) [data-native-pointer-cursor="up-left"] {
+  cursor: var(--native-pointer-hardware-up-left, none) !important;
+}
+.logical-screen[data-native-pointer="hardware"]:not([data-pointer-glide="true"]) [data-native-pointer-cursor="up-right"] {
+  cursor: var(--native-pointer-hardware-up-right, none) !important;
+}
+.logical-screen[data-native-pointer="hardware"]:not([data-pointer-glide="true"]) [data-native-pointer-cursor="down-left"] {
+  cursor: var(--native-pointer-hardware-down-left, none) !important;
+}
+.logical-screen[data-native-pointer="hardware"]:not([data-pointer-glide="true"]) [data-native-pointer-cursor="down-right"] {
+  cursor: var(--native-pointer-hardware-down-right, none) !important;
+}
 /* 键盘开选单的指针滑行有自己的手形精灵，滑行期间让它独占画面。 */
 .logical-screen[data-pointer-glide="true"] .native-pointer { visibility: hidden; }
 /* `BK/<id>` 的落點是原生寫死的 `(160,80)`（模組 25 `0000:098C`、模組 29 同值），不是把

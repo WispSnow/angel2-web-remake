@@ -111,6 +111,31 @@ export const DIAGONAL_EDGE_SCROLL_CURSOR_ART: Readonly<
   "down-right": diagonalArt("down-right"),
 };
 
+export interface NativePointerSprite {
+  readonly width: number;
+  readonly height: number;
+  /** 与 `styles.css` 宿主游标声明的热点相同。 */
+  readonly hotspot: Readonly<{ x: number; y: number }>;
+}
+
+const diagonalSprite = (cursor: DiagonalEdgeScrollCursor): NativePointerSprite => {
+  const art = DIAGONAL_EDGE_SCROLL_CURSOR_ART[cursor];
+  return { width: art.rows[0].length, height: art.rows.length, hotspot: art.hotspot };
+};
+
+/** 每帧指针图的尺寸与热点；原版五帧取自 `A/0001` frame 0–4（`input-ui.json#battleCursor.mouse.pointerArt`）。 */
+export const NATIVE_POINTER_SPRITES: Readonly<Record<BattlePointerCursor, NativePointerSprite>> = {
+  hand: { width: 24, height: 24, hotspot: { x: 3, y: 2 } },
+  up: { width: 24, height: 20, hotspot: { x: 12, y: 0 } },
+  down: { width: 24, height: 19, hotspot: { x: 12, y: 18 } },
+  left: { width: 24, height: 19, hotspot: { x: 0, y: 9 } },
+  right: { width: 24, height: 18, hotspot: { x: 23, y: 9 } },
+  "up-left": diagonalSprite("up-left"),
+  "up-right": diagonalSprite("up-right"),
+  "down-left": diagonalSprite("down-left"),
+  "down-right": diagonalSprite("down-right"),
+};
+
 const renderedImages = new Map<DiagonalEdgeScrollCursor, string>();
 
 function renderImage(cursor: DiagonalEdgeScrollCursor): string | undefined {

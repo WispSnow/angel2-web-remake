@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { NATIVE_POINTER_SPRITES } from "../../src/game/edge-scroll-cursors";
 import { settleMenuAnimation } from "./menu-controls";
+import { readHardwarePointer } from "./pointer-controls";
 import { captureVisualAudit } from "./visual-audit";
 
 test("game functions reproduces the native five-switch submenu", async ({ page }) => {
@@ -74,17 +76,22 @@ test("game functions reproduces the native five-switch submenu", async ({ page }
   expect(presentation.buttons).toHaveLength(5);
   for (const [index, button] of presentation.buttons.entries()) {
     expect(button).toMatchObject({ left: 8, top: 38 + index * 25, width: 112, height: 24 });
-    // The pointer is over the screen, so the in-screen pointer has taken over
-    // and hidden the host cursor. The host rule underneath still names the
-    // native hand chain: the stage pack stages the art as an opaque object URL,
-    // so only the hotspot suffix and the `--*-source` variable identify it.
-    expect(button.cursor).toBe("none");
+    // The pointer is over the screen, so the system cursor drawn from the native
+    // hand at the game scale has taken over (`native-pointer-hardware.ts`), the
+    // same hand on every row. The host rule underneath still names the native
+    // hand chain: the stage pack stages the art as an opaque object URL, so only
+    // the hotspot suffix and the `--*-source` variable identify it.
+    expect(button.cursor).toMatch(/^image-set\(url\("data:image\/png;base64,/u);
+    expect(button.cursor).toBe(presentation.buttons[0].cursor);
     expect(button.fallbackCursor).toContain("blob:");
     expect(button.fallbackCursor).toContain("3 2, pointer");
   }
   expect(presentation.pointerSource).toContain("command-menu-pointer.png");
-  await expect(page.getByTestId("native-pointer")).toBeVisible();
-  await expect(page.getByTestId("native-pointer")).toHaveAttribute("data-frame", "hand");
+  await expect(page.getByTestId("game-screen")).toHaveAttribute("data-native-pointer", "hardware");
+  await expect(page.getByTestId("native-pointer")).toBeHidden();
+  const hand = await readHardwarePointer(menu.locator("button").first(), "hand", NATIVE_POINTER_SPRITES.hand.hotspot, 1);
+  expect(hand).toMatchObject({ resolution: 1, matchesArt: true });
+  expect(hand.hotspotInArt).toEqual(hand.expectedHotspotInArt);
 
   await captureVisualAudit(page.getByTestId("game-screen"), {
     path: "artifacts/playwright/game-functions-native-menu.png",
