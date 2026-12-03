@@ -50,10 +50,17 @@ export type InterfaceZoom = 100 | 125 | 150 | 200;
  */
 export type PortraitStyle = "original" | "hd";
 
+/**
+ * `REMAKE-223` 高清美術風格的游標大小。高清游標是固定的宿主尺寸（DIP），不跟遊戲倍率縮放；
+ * 原版風格的游標仍與遊戲像素同倍率，不讀這個值。宿主顯示偏好，不進模擬狀態、PRNG 或存檔。
+ */
+export type PointerSize = "small" | "medium" | "large";
+
 export interface DisplayPreferences {
   imageScaling: ImageScalingMode;
   interfaceZoom: InterfaceZoom;
   portraitStyle: PortraitStyle;
+  pointerSize: PointerSize;
 }
 
 export interface MusicPreferences {
@@ -134,6 +141,7 @@ export const DEFAULT_DISPLAY_PREFERENCES: Readonly<DisplayPreferences> = {
   imageScaling: "sharp",
   interfaceZoom: 100,
   portraitStyle: "original",
+  pointerSize: "medium",
 };
 
 export const isImageScalingMode = (value: unknown): value is ImageScalingMode =>
@@ -144,6 +152,9 @@ export const isInterfaceZoom = (value: unknown): value is InterfaceZoom =>
 
 export const isPortraitStyle = (value: unknown): value is PortraitStyle =>
   value === "original" || value === "hd";
+
+export const isPointerSize = (value: unknown): value is PointerSize =>
+  value === "small" || value === "medium" || value === "large";
 
 const isVolumeLevel = (value: unknown): value is VolumeLevel =>
   Number.isInteger(value) && typeof value === "number" && value >= 0 && value <= 4;
@@ -291,6 +302,9 @@ export function loadDisplayPreferences(storage: PreferenceStorage): DisplayPrefe
       portraitStyle: isPortraitStyle(candidate.portraitStyle)
         ? candidate.portraitStyle
         : DEFAULT_DISPLAY_PREFERENCES.portraitStyle,
+      pointerSize: isPointerSize(candidate.pointerSize)
+        ? candidate.pointerSize
+        : DEFAULT_DISPLAY_PREFERENCES.pointerSize,
     };
   } catch {
     return { ...DEFAULT_DISPLAY_PREFERENCES };

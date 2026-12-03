@@ -41,7 +41,8 @@ test("the corner menu offers both nostalgia switches, off by default and remembe
   }
   expect(await storedRules(page)).toBeNull();
 
-  // Keyboard: ↓ from 繼續遊戲 → 畫面縮放 → 敗退保留經驗, Enter toggles it.
+  // Keyboard: ↓ from 繼續遊戲 → 畫面縮放 → 游標大小 → 敗退保留經驗, Enter toggles it.
+  await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await expect(keepRow(page)).toBeFocused();

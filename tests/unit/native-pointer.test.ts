@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DIAGONAL_EDGE_SCROLL_CURSOR_ART, DIAGONAL_EDGE_SCROLL_CURSORS } from "../../src/game/edge-scroll-cursors";
-import { NATIVE_POINTER_SPRITES, nativePointerPlacement } from "../../src/game/native-pointer";
+import { hdPointerImage } from "../../src/game/hd-pointer-art";
+import { NATIVE_POINTER_SPRITES, hdPointerPlacement, nativePointerPlacement } from "../../src/game/native-pointer";
 
 describe("in-screen native pointer", () => {
   it("keeps the A/0001 frame sizes and the host cursor hotspots", () => {
@@ -52,5 +53,18 @@ describe("in-screen native pointer", () => {
     expect(nativePointerPlacement({ x: 10, y: 350 }, screen, "hand")).toBeUndefined();
     expect(nativePointerPlacement({ x: 639.5, y: 349.5 }, screen, "hand")).toEqual({ x: 636, y: 347 });
     expect(nativePointerPlacement({ x: 10, y: 10 }, { ...screen, width: 0 }, "hand")).toBeUndefined();
+  });
+
+  it("REMAKE-223 places the HD sprite at the exact pointer, sized in DIP rather than game pixels", () => {
+    const hand = hdPointerImage("hand", "medium");
+    // 2 倍畫面、1 倍屏：1 DIP 是半個邏輯像素，高清圖不跟遊戲倍率放大。
+    const doubled = { left: 12, top: 0, width: 1280, height: 700 };
+    expect(hdPointerPlacement({ x: 12 + 201, y: 101 }, doubled, "hand", "medium", 0.5)).toEqual({
+      x: 100.5 - hand.hotspot.x * 0.5,
+      y: 50.5 - hand.hotspot.y * 0.5,
+      width: hand.width * 0.5,
+      height: hand.height * 0.5,
+    });
+    expect(hdPointerPlacement({ x: 11, y: 10 }, doubled, "hand", "medium", 0.5)).toBeUndefined();
   });
 });

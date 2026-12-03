@@ -1,10 +1,16 @@
 // 樣式由 `styles.css` 以 @import 帶入：本模組經 `scaling.ts` 被 e2e 規格間接載入，
 // Playwright 的 TS 載入器無法解析 CSS import（見 `program-pause.css` 的同一做法）。
+import { PORTRAIT_HD_AVAILABLE } from "./content/portrait-hd";
 import {
   IMAGE_SCALING_OPTIONS,
   imageScalingMode,
   onImageScalingChange,
+  onPointerSizeChange,
+  POINTER_SIZE_HINT,
+  POINTER_SIZE_OPTIONS,
+  pointerSize,
   setImageScalingMode,
+  setPointerSize,
 } from "./display-settings";
 import { createHostOverlayLauncher, HOST_OVERLAYS, type HostOverlayId } from "./host-overlays";
 import {
@@ -89,7 +95,8 @@ const RULE_ROW_IDS = {
 
 type RuleRowId = (typeof RULE_ROW_IDS)[RuleOptionId];
 
-type RowId = "resume" | "image-scaling" | "interface-zoom" | RuleRowId | HostOverlayId | "original-debug";
+type RowId =
+  | "resume" | "image-scaling" | "interface-zoom" | "pointer-size" | RuleRowId | HostOverlayId | "original-debug";
 
 interface ChoiceOption {
   readonly value: string;
@@ -155,6 +162,27 @@ const INTERFACE_ZOOM_CHOICE: ChoiceRow = {
   },
 };
 
+/** 各檔的第一句說明大小本身，後面接兩種美術風格共用的一句。 */
+const POINTER_SIZE_DETAILS: Readonly<Record<string, string>> = {
+  small: "較小的游標，接近電腦平常的游標大小。",
+  medium: "預設大小。",
+  large: "較大的游標，大螢幕或離螢幕較遠時比較好找。",
+};
+
+/** `REMAKE-223`：只有能選「美術風格　高清」的構建才列這一列。 */
+const POINTER_SIZE_CHOICE: ChoiceRow = {
+  options: POINTER_SIZE_OPTIONS.map(({ size, label }) => ({
+    value: size,
+    label,
+    hint: `${POINTER_SIZE_DETAILS[size] ?? ""}${POINTER_SIZE_HINT}`,
+  })),
+  read: pointerSize,
+  write: (value) => {
+    const option = POINTER_SIZE_OPTIONS.find(({ size }) => size === value);
+    if (option) setPointerSize(option.size);
+  },
+};
+
 const ORIGINAL_DEBUG_TOGGLE: ToggleRow = {
   read: originalDebugModeEnabled,
   write: setOriginalDebugModeEnabled,
@@ -177,6 +205,9 @@ const menuRows = (options: HostMenuOptions): readonly MenuRow[] => [
   { id: "image-scaling", label: "畫面縮放", kind: "choice", choice: IMAGE_SCALING_CHOICE },
   ...(options.interfaceZoom
     ? [{ id: "interface-zoom", label: "介面縮放", kind: "choice", choice: INTERFACE_ZOOM_CHOICE } as const]
+    : []),
+  ...(PORTRAIT_HD_AVAILABLE
+    ? [{ id: "pointer-size", label: "游標大小", kind: "choice", choice: POINTER_SIZE_CHOICE } as const]
     : []),
   ...RULE_OPTION_ROWS.filter(({ id }) => options.ruleOptionToggles.some((option) => RULE_ROW_IDS[option] === id)),
   ...HOST_OVERLAYS.map(({ id, label, hint }) => ({ id, label, kind: "overlay", hint } as const)),
@@ -701,6 +732,9 @@ export function mountHostMenu(screen: HTMLElement, options: HostMenuOptions): ()
     scheduleLayout();
     if (open) describe();
   });
+  const unsubscribePointerSize = onPointerSizeChange(() => {
+    if (open) describe();
+  });
   const unsubscribeDebug = onOriginalDebugModeChange(() => {
     renderToggle();
     if (open) describe();
@@ -740,6 +774,7 @@ export function mountHostMenu(screen: HTMLElement, options: HostMenuOptions): ()
     cancelAnimationFrame(layoutFrame);
     unsubscribeScaling();
     unsubscribeZoom();
+    unsubscribePointerSize();
     unsubscribeDebug();
     unsubscribeRules();
     launcher.destroy();

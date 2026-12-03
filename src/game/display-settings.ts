@@ -3,6 +3,7 @@ import {
   loadDisplayPreferences,
   saveDisplayPreferences,
   type ImageScalingMode,
+  type PointerSize,
 } from "./preferences";
 
 /**
@@ -55,4 +56,40 @@ export function setImageScalingMode(mode: ImageScalingMode): void {
 export function onImageScalingChange(listener: (mode: ImageScalingMode) => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
+}
+
+/**
+ * `REMAKE-223` 高清游標的三檔大小。只有「美術風格　高清」用得到：原版風格的游標照原版跟著
+ * 遊戲畫面一起縮放。說明文字同時寫給兩種風格的玩家，免得選了原版的人以為選項壞了。
+ */
+export const POINTER_SIZE_HINT = "「美術風格　高清」的游標是固定大小，不跟畫面縮放；選「原版」時游標照原版跟著遊戲畫面一起縮放，"
+  + "不受這裡影響。";
+
+export const POINTER_SIZE_OPTIONS: readonly { size: PointerSize; label: string }[] = [
+  { size: "small", label: "小" },
+  { size: "medium", label: "中" },
+  { size: "large", label: "大" },
+];
+
+const pointerSizeListeners = new Set<(size: PointerSize) => void>();
+let currentPointerSize: PointerSize | undefined;
+
+export function pointerSize(): PointerSize {
+  if (currentPointerSize) return currentPointerSize;
+  const store = storage();
+  currentPointerSize = store ? loadDisplayPreferences(store).pointerSize : DEFAULT_DISPLAY_PREFERENCES.pointerSize;
+  return currentPointerSize;
+}
+
+export function setPointerSize(size: PointerSize): void {
+  if (pointerSize() === size) return;
+  currentPointerSize = size;
+  const store = storage();
+  if (store) saveDisplayPreferences(store, { ...loadDisplayPreferences(store), pointerSize: size });
+  for (const listener of pointerSizeListeners) listener(size);
+}
+
+export function onPointerSizeChange(listener: (size: PointerSize) => void): () => void {
+  pointerSizeListeners.add(listener);
+  return () => pointerSizeListeners.delete(listener);
 }

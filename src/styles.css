@@ -39,6 +39,8 @@ button:disabled { cursor: var(--native-cursor-hand, wait); filter: grayscale(.7)
   --game-scale: 1;
   --native-pointer-scaled: var(--native-pointer-hardware-hand,);
   --native-pointer-fallback: var(--native-cursor-hand);
+  --native-pointer-hd: var(--native-pointer-hd-hand,);
+  --native-pointer-system: pointer;
   --native-cursor-hand: var(
     --native-cursor-hand-image,
     url("/assets/original/command-menu-pointer.png")
@@ -557,21 +559,29 @@ canvas { image-rendering: var(--image-rendering, pixelated) !important; }
 }
 #phaser-root canvas[data-native-pointer-cursor="up"] {
   --native-pointer-scaled: var(--native-pointer-hardware-up,);
+  --native-pointer-hd: var(--native-pointer-hd-up,);
+  --native-pointer-system: n-resize;
   --native-pointer-fallback: var(--native-cursor-up-image, url("/assets/original/native-cursor-up.png")) 12 0, n-resize;
   cursor: var(--native-pointer-fallback);
 }
 #phaser-root canvas[data-native-pointer-cursor="down"] {
   --native-pointer-scaled: var(--native-pointer-hardware-down,);
+  --native-pointer-hd: var(--native-pointer-hd-down,);
+  --native-pointer-system: s-resize;
   --native-pointer-fallback: var(--native-cursor-down-image, url("/assets/original/native-cursor-down.png")) 12 18, s-resize;
   cursor: var(--native-pointer-fallback);
 }
 #phaser-root canvas[data-native-pointer-cursor="left"] {
   --native-pointer-scaled: var(--native-pointer-hardware-left,);
+  --native-pointer-hd: var(--native-pointer-hd-left,);
+  --native-pointer-system: w-resize;
   --native-pointer-fallback: var(--native-cursor-left-image, url("/assets/original/native-cursor-left.png")) 0 9, w-resize;
   cursor: var(--native-pointer-fallback);
 }
 #phaser-root canvas[data-native-pointer-cursor="right"] {
   --native-pointer-scaled: var(--native-pointer-hardware-right,);
+  --native-pointer-hd: var(--native-pointer-hd-right,);
+  --native-pointer-system: e-resize;
   --native-pointer-fallback: var(--native-cursor-right-image, url("/assets/original/native-cursor-right.png")) 23 9, e-resize;
   cursor: var(--native-pointer-fallback);
 }
@@ -580,21 +590,29 @@ canvas { image-rendering: var(--image-rendering, pixelated) !important; }
    `--edge-scroll-cursor-*`；变量缺失时退回原版四角的纵向箭头。 */
 #phaser-root canvas[data-native-pointer-cursor="up-left"] {
   --native-pointer-scaled: var(--native-pointer-hardware-up-left,);
+  --native-pointer-hd: var(--native-pointer-hd-up-left,);
+  --native-pointer-system: nw-resize;
   --native-pointer-fallback: var(--edge-scroll-cursor-up-left, var(--native-cursor-up-image, url("/assets/original/native-cursor-up.png")) 12 0, n-resize);
   cursor: var(--native-pointer-fallback);
 }
 #phaser-root canvas[data-native-pointer-cursor="up-right"] {
   --native-pointer-scaled: var(--native-pointer-hardware-up-right,);
+  --native-pointer-hd: var(--native-pointer-hd-up-right,);
+  --native-pointer-system: ne-resize;
   --native-pointer-fallback: var(--edge-scroll-cursor-up-right, var(--native-cursor-up-image, url("/assets/original/native-cursor-up.png")) 12 0, n-resize);
   cursor: var(--native-pointer-fallback);
 }
 #phaser-root canvas[data-native-pointer-cursor="down-left"] {
   --native-pointer-scaled: var(--native-pointer-hardware-down-left,);
+  --native-pointer-hd: var(--native-pointer-hd-down-left,);
+  --native-pointer-system: sw-resize;
   --native-pointer-fallback: var(--edge-scroll-cursor-down-left, var(--native-cursor-down-image, url("/assets/original/native-cursor-down.png")) 12 18, s-resize);
   cursor: var(--native-pointer-fallback);
 }
 #phaser-root canvas[data-native-pointer-cursor="down-right"] {
   --native-pointer-scaled: var(--native-pointer-hardware-down-right,);
+  --native-pointer-hd: var(--native-pointer-hd-down-right,);
+  --native-pointer-system: se-resize;
   --native-pointer-fallback: var(--edge-scroll-cursor-down-right, var(--native-cursor-down-image, url("/assets/original/native-cursor-down.png")) 12 18, s-resize);
   cursor: var(--native-pointer-fallback);
 }
@@ -639,6 +657,13 @@ canvas { image-rendering: var(--image-rendering, pixelated) !important; }
 }
 /* 键盘开选单的指针滑行有自己的手形精灵，滑行期间让它独占画面。 */
 .logical-screen[data-pointer-glide="true"] .native-pointer { visibility: hidden; }
+/* `REMAKE-223`「美術風格　高清」：复刻自绘的高清九态，固定宿主尺寸。图被拒时直接退到相应的
+   系统游标，不经过原版点阵图，免得高清风格下指针贴近视口边缘时变回像素手。 */
+.logical-screen[data-native-pointer="hardware"][data-pointer-art="hd"]:not([data-pointer-glide="true"]),
+.logical-screen[data-native-pointer="hardware"][data-pointer-art="hd"]:not([data-pointer-glide="true"]) * {
+  cursor: var(--native-pointer-hd) var(--native-pointer-system) !important;
+}
+.logical-screen[data-pointer-art="hd"] .native-pointer { image-rendering: auto; }
 /* `BK/<id>` 的落點是原生寫死的 `(160,80)`（模組 25 `0000:098C`、模組 29 同值），不是把
    `320×200` 在 `640×350` 裡置中——置中會落在 `(160,75)`，上下留白剛好差 5 px。 */
 .story-background {
@@ -1457,6 +1482,16 @@ canvas { image-rendering: var(--image-rendering, pixelated) !important; }
 }
 .logical-screen[data-pointer-glide="true"],
 .logical-screen[data-pointer-glide="true"] * { cursor: none !important; }
+/* `REMAKE-223` 高清风格的滑行手形与宿主游标同一张图、同一 DIP 大小；滑行仍按原版手指热区 `(3, 2)`
+   摆位，这里用外边距换成高清手指的热区。 */
+.logical-screen[data-pointer-art="hd"] .command-menu-pointer {
+  width: var(--native-pointer-hd-hand-width, 24px);
+  height: var(--native-pointer-hd-hand-height, 24px);
+  margin-left: calc(3px - var(--native-pointer-hd-hand-hotspot-x, 3px));
+  margin-top: calc(2px - var(--native-pointer-hd-hand-hotspot-y, 2px));
+  background: var(--native-pointer-hd-hand-image) left top / 100% 100% no-repeat;
+  image-rendering: auto;
+}
 
 /* 戰鬥中「儲存記錄／讀取記錄」與戰後「儲存遊戲進度」是原版的彈出式資料面板，不套用
    `A/0001` 通用選單外框：奶白外框、深棕面板底、逐槽凸起橫條、當前槽綠色高亮，並列出

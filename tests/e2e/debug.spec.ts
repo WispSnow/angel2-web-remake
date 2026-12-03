@@ -1218,7 +1218,7 @@ test("debug hub sets the shared art-style, voice and music preferences before en
   await expect(page.getByTestId("debug-presentation-status")).toHaveText("已儲存：音樂風格 交響");
   expect(await page.evaluate(() => Object.fromEntries(["display", "voice", "music"].map((name) =>
     [name, JSON.parse(localStorage.getItem(`angel2.preferences.${name}.v1`) ?? "null") as unknown])))).toEqual({
-    display: { imageScaling: "sharp", interfaceZoom: 100, portraitStyle: "hd" },
+    display: { imageScaling: "sharp", interfaceZoom: 100, portraitStyle: "hd", pointerSize: "medium" },
     voice: { voiceVolume: 4, autoAdvance: false },
     music: { musicVolume: 4, musicStyle: "orchestral" },
   });
