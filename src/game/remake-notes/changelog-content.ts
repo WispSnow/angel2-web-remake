@@ -48,6 +48,7 @@ export const CHANGELOG_CLOSING = "1.0.0 以前為開發預覽版本，內容已�
 export const CHANGELOG: readonly ChangelogRelease[] = [
   {
     version: "1.5.0",
+    date: "2026-12-03",
     saves: "舊存檔可直接繼續使用。",
     items: [
       {
