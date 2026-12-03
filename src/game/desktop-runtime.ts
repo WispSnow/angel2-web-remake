@@ -35,6 +35,13 @@ export function initializeDesktopRuntime(): boolean {
   return desktop;
 }
 
+/** 宿主游标用的显示器倍率，独立于 WebView 的页面缩放。 */
+export async function readDesktopWindowScaleFactor(): Promise<number | undefined> {
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  const factor = await getCurrentWindow().scaleFactor();
+  return Number.isFinite(factor) && factor > 0 ? factor : undefined;
+}
+
 /**
  * Chooses the physical-pixel integer factor nearest the current window, then
  * clamps it to the current monitor. The returned logical size is what Tauri's

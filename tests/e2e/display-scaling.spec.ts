@@ -78,6 +78,19 @@ test("smooth swaps the filter without moving the screen", async ({ page }) => {
   await expect(page.getByTestId("host-menu-option-smooth")).toHaveAttribute("aria-checked", "true");
 });
 
+test("the browser keeps the original system cursor when page zoom is uncertain", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "outerWidth", { get: () => Math.round(window.innerWidth * 1.25) });
+  });
+  await page.goto("/");
+  const screen = page.getByTestId("startup-screen");
+  await expect(screen).toBeVisible();
+  await screen.hover();
+  await expect(screen).toHaveAttribute("data-native-pointer", "hardware");
+  await expect(screen.getByTestId("native-pointer")).toBeHidden();
+  await expect(screen).toHaveCSS("cursor", /^url\(".+"\) 3 2, pointer$/u);
+});
+
 test.describe("fractional device pixel ratio", () => {
   test.use({ viewport: { width: 500, height: 800 }, deviceScaleFactor: 2 });
 
@@ -360,6 +373,7 @@ test.describe("Tauri desktop window scaling", () => {
             if (command === "plugin:window|is_fullscreen" || command === "plugin:window|is_maximized") {
               return false;
             }
+            if (command === "plugin:window|scale_factor") return 1;
             if (command === "plugin:window|set_size") {
               const value = args.value as { toJSON?: () => unknown } | undefined;
               calls.push(value?.toJSON?.() ?? value);
@@ -415,10 +429,7 @@ test.describe("Tauri desktop window scaling", () => {
     expect(logical?.height).toBe(700);
   });
 
-  // 原版鼠标是画进画面的软件光标，和游戏像素同倍率；宿主游标不随逻辑画面的 transform
-  // 放大，2 倍画面里只剩一半大。指针一进画面，就由按游戏倍率画好的系统游标接手（没有画面内
-  // 精灵晚两三帧的延迟）；系统游标会伸出视口、或页面有缩放时改由精灵画，离开画面再交还宿主游标。
-  test("the in-screen pointer is drawn at the game scale instead of the host cursor size", async ({ page }) => {
+  test("the mouse stays native at the game scale across desktop zoom and viewport edges", async ({ page }) => {
     await page.goto("/?debugScenario=stage-00-player&difficulty=0&test=1");
     const canvas = page.getByTestId("battle-canvas");
     await expect(canvas).toBeVisible();
@@ -431,7 +442,7 @@ test.describe("Tauri desktop window scaling", () => {
       const box = await screen.boundingBox();
       if (!box) throw new Error("the logical screen has no layout box");
       // 落在逻辑像素正中，免得取整时掉到相邻像素。
-      await page.mouse.move(box.x + logical.x * 2 + 1, box.y + logical.y * 2 + 1);
+      await page.mouse.move(box.x + (logical.x + 0.5) * box.width / 640, box.y + (logical.y + 0.5) * box.height / 350);
     };
     const hardwareAt = async (logical: { x: number; y: number }, frame: BattlePointerCursor) => {
       await moveTo(logical);
@@ -439,21 +450,6 @@ test.describe("Tauri desktop window scaling", () => {
       await expect(screen).toHaveAttribute("data-native-pointer", "hardware");
       await expect(sprite).toBeHidden();
       return readHardwarePointer(canvas, frame, NATIVE_POINTER_SPRITES[frame].hotspot, 2);
-    };
-    const spriteAt = async (logical: { x: number; y: number }) => {
-      await moveTo(logical);
-      await expect(screen).toHaveAttribute("data-native-pointer", "sprite");
-      await expect(sprite).toBeVisible();
-      return sprite.evaluate((element) => {
-        const screenBox = (element.parentElement as HTMLElement).getBoundingClientRect();
-        const box = element.getBoundingClientRect();
-        return {
-          frame: (element as HTMLElement).dataset.frame,
-          box: { x: box.left - screenBox.left, y: box.top - screenBox.top, width: box.width, height: box.height },
-          rendering: getComputedStyle(element).imageRendering,
-          host: getComputedStyle(document.querySelector("#phaser-root canvas") as HTMLElement).cursor,
-        };
-      });
     };
 
     // 手指 24×24、热点 (3,2)；原版上箭头 24×20、热点 (12,0)；复刻斜向箭头热点在箭尖。两倍
@@ -468,17 +464,23 @@ test.describe("Tauri desktop window scaling", () => {
       expect(read.hotspotInArt, frame).toEqual(read.expectedHotspotInArt);
     }
 
-    // 画面贴着视口右缘：手指在最右一段会伸出视口，Chromium 不接受这样的自定义游标，改由
-    // 精灵按 2 倍画，左上角落在 (x-3, y-2) 的两倍处；回到画面中间又交给系统游标。
-    expect(await spriteAt({ x: 630, y: 150 })).toEqual({
-      frame: "hand",
-      box: { x: 1254, y: 296, width: 48, height: 48 },
-      rendering: "pixelated",
-      host: "none",
-    });
+    // 画面贴着视口右缘：Chromium 可以拒收伸出视口的图，继续尝试原尺寸图和系统手形。
+    await hardwareAt({ x: 630, y: 150 }, "hand");
+    await expect(canvas).toHaveCSS("cursor", /, url\(".+"\) 3 2, pointer$/u);
     await hardwareAt({ x: 200, y: 150 }, "hand");
 
-    // 「畫面縮放」平滑模式：系统游标与精灵都和游戏画面一样双线性插值。
+    await captureVisualAudit(page, { path: "artifacts/playwright/native-pointer-desktop.png" });
+
+    // 触控笔保留画面内精灵。下一次实体鼠标移动立即交回浏览器。
+    const input = await page.context().newCDPSession(page);
+    await input.send("Input.dispatchMouseEvent", { type: "mouseMoved", pointerType: "pen", x: 401, y: 301 });
+    await expect(screen).toHaveAttribute("data-native-pointer", "sprite");
+    await expect(sprite).toBeVisible();
+    await expect(sprite).toHaveCSS("transform", "matrix(1, 0, 0, 1, 197, 148)");
+    await captureVisualAudit(page, { path: "artifacts/playwright/native-pointer-pen.png" });
+    await hardwareAt({ x: 201, y: 150 }, "hand");
+
+    // 「畫面縮放」平滑模式：系统游标和游戏画面一样双线性插值。
     await setImageScaling(page, "smooth");
     await hardwareAt({ x: 200, y: 150 }, "hand");
     const blendedEdges = await canvas.evaluate(async (element) => {
@@ -497,21 +499,28 @@ test.describe("Tauri desktop window scaling", () => {
       return partial;
     });
     expect(blendedEdges).toBeGreaterThan(0);
-    expect((await spriteAt({ x: 630, y: 150 })).rendering).toBe("auto");
+    await setImageScaling(page, "sharp");
 
-    // 页面缩放不是 100% 时，系统游标不随缩放放大、对不上游戏像素：整页都用精灵。
+    // 模拟桌面 125% 页缩放：CSS 视口缩小，DPR 升高，原生窗口 scaleFactor 仍为 1。
     await page.evaluate(() => {
       Object.defineProperty(window, "outerWidth", {
         configurable: true,
         get: () => Math.round(window.innerWidth * 1.25),
       });
     });
-    expect((await spriteAt({ x: 200, y: 150 })).box).toEqual({ x: 394, y: 296, width: 48, height: 48 });
+    await input.send("Emulation.setDeviceMetricsOverride", {
+      width: 1024, height: 640, deviceScaleFactor: 1.25, mobile: false,
+    });
+    await expect.poll(async () => (await screenMetrics(page)).scale).toBe(1.6);
+    const zoomed = await hardwareAt({ x: 200, y: 150 }, "hand");
+    expect(zoomed).toMatchObject({ resolution: 1, matchesArt: true });
+    expect(zoomed.hotspotInArt).toEqual(zoomed.expectedHotspotInArt);
 
-    // 指针离开画面（移到画面下方的空白）就交还宿主游标。
-    await page.mouse.move(640, 760);
+    // 画面下方的空白沿用宿主页面样式。
+    await page.mouse.move(512, 600);
     await expect(sprite).toBeHidden();
-    await expect(screen).not.toHaveAttribute("data-native-pointer", /.+/u);
+    expect(await page.evaluate(() => getComputedStyle(document.elementFromPoint(512, 600) as Element).cursor))
+      .toBe("auto");
   });
 });
 

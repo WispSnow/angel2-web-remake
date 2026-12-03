@@ -258,6 +258,10 @@ test("the deployment lab fills the viewport and 自動配置 still fills the ros
   await expect(summary).toContainText("已出場 5／8");
   await page.getByTestId("deployment-auto-fill").click();
   await expect(summary).toContainText("已出場 8／8");
+  const screen = page.getByTestId("deployment-screen");
+  await expect(screen).toHaveAttribute("data-native-pointer", "sprite");
+  await expect(screen.getByTestId("native-pointer")).toBeVisible();
+  await expect(screen).toHaveCSS("cursor", "none");
 });
 
 for (const lab of ["arena", "class-showdown", "promotion-lab"] as const) {

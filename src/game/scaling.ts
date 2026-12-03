@@ -6,6 +6,7 @@ import {
   applyDesktopWindowTarget,
   computeDesktopIntegerWindowTarget,
   initializeDesktopRuntime,
+  readDesktopWindowScaleFactor,
 } from "./desktop-runtime";
 import { CAMPAIGN_RULE_OPTION_IDS, type RuleOptionId } from "./rule-options";
 import { LOGICAL_SCREEN_HEIGHT, LOGICAL_SCREEN_WIDTH } from "./scaling-constants";
@@ -99,8 +100,13 @@ export function configureGameScaling(
     interfaceZoom: desktop,
   });
   restoreInterfaceZoomOnce();
-  const pointer = mountNativePointer(screen);
+  const pointer = mountNativePointer(screen, desktop);
   let integerResizeTimer: number | undefined;
+  let desktopScaleFactor: number | undefined;
+  let currentGameScale = 1;
+  let disposed = false;
+
+  const refreshPointer = () => pointer.refresh(currentGameScale, desktopScaleFactor);
 
   const availableDesktopHeight = (): number => Math.max(
     1,
@@ -142,7 +148,8 @@ export function configureGameScaling(
     document.documentElement.style.setProperty("--image-rendering", CSS_IMAGE_RENDERING[mode]);
     document.documentElement.dataset.imageScaling = mode;
     // 指针不动时画面照样可能缩放或位移，画面内指针要按新的逻辑座标重摆。
-    pointer.refresh();
+    currentGameScale = scale;
+    refreshPointer();
     if (mode === "integer") scheduleIntegerWindowResize();
   };
 
@@ -155,7 +162,16 @@ export function configureGameScaling(
   // zooms the browser, and neither fires a resize on the viewport. A resolution
   // query only matches the ratio it was created with, so it is re-armed each time.
   let ratioQuery: MediaQueryList | undefined;
-  let disposed = false;
+  let scaleFactorRequest = 0;
+  const watchDesktopScaleFactor = () => {
+    if (!desktop) return;
+    const request = ++scaleFactorRequest;
+    void readDesktopWindowScaleFactor().catch(() => undefined).then((factor) => {
+      if (disposed || request !== scaleFactorRequest) return;
+      desktopScaleFactor = factor;
+      refreshPointer();
+    });
+  };
   const watchRatio = () => {
     if (disposed) return;
     ratioQuery?.removeEventListener("change", onRatioChange);
@@ -164,9 +180,11 @@ export function configureGameScaling(
   };
   function onRatioChange(): void {
     watchRatio();
+    watchDesktopScaleFactor();
     resize();
   }
   watchRatio();
+  watchDesktopScaleFactor();
 
   resize();
   return () => {

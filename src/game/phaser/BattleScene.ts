@@ -691,6 +691,7 @@ export function createBattleScene(controller: GameController): typeof Phaser.Sce
 
     private setNativePointerCursor(cursor: BattlePointerCursor): void {
       const canvas = this.game.canvas;
+      if (canvas.dataset.nativePointerCursor === cursor) return;
       canvas.dataset.nativePointerCursor = cursor;
       // The diagonal arrows are remake art and have no `A/0001` frame to report.
       const frame = NATIVE_POINTER_FRAMES[cursor];

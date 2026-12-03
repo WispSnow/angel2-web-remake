@@ -37,6 +37,8 @@ button:disabled { cursor: var(--native-cursor-hand, wait); filter: grayscale(.7)
 .game-viewport { width: 100%; max-width: 640px; overflow: hidden; background: #050405; box-shadow: 0 22px 70px #000b, 0 0 0 1px #3e2921; }
 .logical-screen {
   --game-scale: 1;
+  --native-pointer-scaled: var(--native-pointer-hardware-hand,);
+  --native-pointer-fallback: var(--native-cursor-hand);
   --native-cursor-hand: var(
     --native-cursor-hand-image,
     url("/assets/original/command-menu-pointer.png")
@@ -554,37 +556,50 @@ canvas { image-rendering: var(--image-rendering, pixelated) !important; }
   cursor: var(--native-cursor-hand);
 }
 #phaser-root canvas[data-native-pointer-cursor="up"] {
-  cursor: var(--native-cursor-up-image, url("/assets/original/native-cursor-up.png")) 12 0, n-resize;
+  --native-pointer-scaled: var(--native-pointer-hardware-up,);
+  --native-pointer-fallback: var(--native-cursor-up-image, url("/assets/original/native-cursor-up.png")) 12 0, n-resize;
+  cursor: var(--native-pointer-fallback);
 }
 #phaser-root canvas[data-native-pointer-cursor="down"] {
-  cursor: var(--native-cursor-down-image, url("/assets/original/native-cursor-down.png")) 12 18, s-resize;
+  --native-pointer-scaled: var(--native-pointer-hardware-down,);
+  --native-pointer-fallback: var(--native-cursor-down-image, url("/assets/original/native-cursor-down.png")) 12 18, s-resize;
+  cursor: var(--native-pointer-fallback);
 }
 #phaser-root canvas[data-native-pointer-cursor="left"] {
-  cursor: var(--native-cursor-left-image, url("/assets/original/native-cursor-left.png")) 0 9, w-resize;
+  --native-pointer-scaled: var(--native-pointer-hardware-left,);
+  --native-pointer-fallback: var(--native-cursor-left-image, url("/assets/original/native-cursor-left.png")) 0 9, w-resize;
+  cursor: var(--native-pointer-fallback);
 }
 #phaser-root canvas[data-native-pointer-cursor="right"] {
-  cursor: var(--native-cursor-right-image, url("/assets/original/native-cursor-right.png")) 23 9, e-resize;
+  --native-pointer-scaled: var(--native-pointer-hardware-right,);
+  --native-pointer-fallback: var(--native-cursor-right-image, url("/assets/original/native-cursor-right.png")) 23 9, e-resize;
+  cursor: var(--native-pointer-fallback);
 }
 /* 四角是复刻的斜向滚屏：原版方向槽只有上下左右，四角由纵向箭头优先。斜向箭头是复刻
    按原版箭头比例自绘的，图片与热点由 `edge-scroll-cursors.ts` 写进逻辑画面的
    `--edge-scroll-cursor-*`；变量缺失时退回原版四角的纵向箭头。 */
 #phaser-root canvas[data-native-pointer-cursor="up-left"] {
-  cursor: var(--edge-scroll-cursor-up-left, var(--native-cursor-up-image, url("/assets/original/native-cursor-up.png")) 12 0, n-resize);
+  --native-pointer-scaled: var(--native-pointer-hardware-up-left,);
+  --native-pointer-fallback: var(--edge-scroll-cursor-up-left, var(--native-cursor-up-image, url("/assets/original/native-cursor-up.png")) 12 0, n-resize);
+  cursor: var(--native-pointer-fallback);
 }
 #phaser-root canvas[data-native-pointer-cursor="up-right"] {
-  cursor: var(--edge-scroll-cursor-up-right, var(--native-cursor-up-image, url("/assets/original/native-cursor-up.png")) 12 0, n-resize);
+  --native-pointer-scaled: var(--native-pointer-hardware-up-right,);
+  --native-pointer-fallback: var(--edge-scroll-cursor-up-right, var(--native-cursor-up-image, url("/assets/original/native-cursor-up.png")) 12 0, n-resize);
+  cursor: var(--native-pointer-fallback);
 }
 #phaser-root canvas[data-native-pointer-cursor="down-left"] {
-  cursor: var(--edge-scroll-cursor-down-left, var(--native-cursor-down-image, url("/assets/original/native-cursor-down.png")) 12 18, s-resize);
+  --native-pointer-scaled: var(--native-pointer-hardware-down-left,);
+  --native-pointer-fallback: var(--edge-scroll-cursor-down-left, var(--native-cursor-down-image, url("/assets/original/native-cursor-down.png")) 12 18, s-resize);
+  cursor: var(--native-pointer-fallback);
 }
 #phaser-root canvas[data-native-pointer-cursor="down-right"] {
-  cursor: var(--edge-scroll-cursor-down-right, var(--native-cursor-down-image, url("/assets/original/native-cursor-down.png")) 12 18, s-resize);
+  --native-pointer-scaled: var(--native-pointer-hardware-down-right,);
+  --native-pointer-fallback: var(--edge-scroll-cursor-down-right, var(--native-cursor-down-image, url("/assets/original/native-cursor-down.png")) 12 18, s-resize);
+  cursor: var(--native-pointer-fallback);
 }
 
-/* 画面内指针（`native-pointer.ts`）：原版鼠标是画进画面的软件光标，和游戏像素同倍率。
-   宿主游标不随逻辑画面的 transform 放大，所以指针一进画面就由这个精灵接手、藏起宿主
-   游标；上面各条宿主游标规则只在精灵还没有位置（刚换画面、指针在画面外）时生效。
-   精灵在逻辑画面里以逻辑像素定位，跟随「畫面縮放」的锐利／平滑设置。 */
+/* 录制与触控笔的精灵以原版逻辑像素定位，跟随画面倍率与锐利／平滑设置。 */
 .native-pointer {
   position: absolute;
   left: 0;
@@ -617,36 +632,10 @@ canvas { image-rendering: var(--image-rendering, pixelated) !important; }
 .native-pointer[data-frame="down-right"] { --native-pointer-image: var(--edge-scroll-cursor-down-right-image); }
 .logical-screen[data-native-pointer="sprite"],
 .logical-screen[data-native-pointer="sprite"] * { cursor: none !important; }
-/* 系统游标接手（`native-pointer-hardware.ts`）：同一帧按当前倍率画成的 `image-set()` 游标，
-   没有精灵那两三帧的延迟。帧的选法与精灵一致：报告了边缘方向的元素用箭头，其余一律手指。
-   键盘开选单的指针滑行期间不接手，由下面的滑行规则藏起游标。 */
+/* 缩放图超出可视视口等情况由浏览器接续尝试原尺寸图与系统游标。 */
 .logical-screen[data-native-pointer="hardware"]:not([data-pointer-glide="true"]),
 .logical-screen[data-native-pointer="hardware"]:not([data-pointer-glide="true"]) * {
-  cursor: var(--native-pointer-hardware-hand, none) !important;
-}
-.logical-screen[data-native-pointer="hardware"]:not([data-pointer-glide="true"]) [data-native-pointer-cursor="up"] {
-  cursor: var(--native-pointer-hardware-up, none) !important;
-}
-.logical-screen[data-native-pointer="hardware"]:not([data-pointer-glide="true"]) [data-native-pointer-cursor="down"] {
-  cursor: var(--native-pointer-hardware-down, none) !important;
-}
-.logical-screen[data-native-pointer="hardware"]:not([data-pointer-glide="true"]) [data-native-pointer-cursor="left"] {
-  cursor: var(--native-pointer-hardware-left, none) !important;
-}
-.logical-screen[data-native-pointer="hardware"]:not([data-pointer-glide="true"]) [data-native-pointer-cursor="right"] {
-  cursor: var(--native-pointer-hardware-right, none) !important;
-}
-.logical-screen[data-native-pointer="hardware"]:not([data-pointer-glide="true"]) [data-native-pointer-cursor="up-left"] {
-  cursor: var(--native-pointer-hardware-up-left, none) !important;
-}
-.logical-screen[data-native-pointer="hardware"]:not([data-pointer-glide="true"]) [data-native-pointer-cursor="up-right"] {
-  cursor: var(--native-pointer-hardware-up-right, none) !important;
-}
-.logical-screen[data-native-pointer="hardware"]:not([data-pointer-glide="true"]) [data-native-pointer-cursor="down-left"] {
-  cursor: var(--native-pointer-hardware-down-left, none) !important;
-}
-.logical-screen[data-native-pointer="hardware"]:not([data-pointer-glide="true"]) [data-native-pointer-cursor="down-right"] {
-  cursor: var(--native-pointer-hardware-down-right, none) !important;
+  cursor: var(--native-pointer-scaled) var(--native-pointer-fallback) !important;
 }
 /* 键盘开选单的指针滑行有自己的手形精灵，滑行期间让它独占画面。 */
 .logical-screen[data-pointer-glide="true"] .native-pointer { visibility: hidden; }

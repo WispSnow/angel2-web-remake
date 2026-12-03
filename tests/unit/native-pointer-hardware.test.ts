@@ -4,9 +4,6 @@ import {
   DIAGONAL_EDGE_SCROLL_CURSORS,
 } from "../../src/game/edge-scroll-cursors";
 import {
-  HARDWARE_CURSOR_EDGE_MARGIN,
-  HARDWARE_CURSOR_MAX_SIZE,
-  hardwareCursorFits,
   hardwareCursorLayout,
   opaquePointerArtBox,
   pageLooksUnzoomed,
@@ -14,7 +11,6 @@ import {
 
 const hand = { width: 24, height: 24, hotspot: { x: 3, y: 2 } };
 const downArrow = { width: 24, height: 19, hotspot: { x: 12, y: 18 } };
-const leftArrow = { width: 24, height: 19, hotspot: { x: 0, y: 9 } };
 
 describe("hardware pointer layout", () => {
   it("scales the frame to whole device pixels with the hotspot in CSS pixels", () => {
@@ -28,8 +24,6 @@ describe("hardware pointer layout", () => {
       drawHeight: 48,
       hotspotX: 6,
       hotspotY: 4,
-      width: 48,
-      height: 48,
     });
     // Retina 上整数 3 倍（CSS 1.5 倍）：热点像素起点 (9,6) 设备像素，x 不是整数 CSS px，
     // 左边补一列透明像素让它落在 10 = 5 CSS px，图样本身仍是完整的 3×3 方块。
@@ -40,8 +34,6 @@ describe("hardware pointer layout", () => {
       drawY: 0,
       hotspotX: 5,
       hotspotY: 3,
-      width: 36.5,
-      height: 36,
     });
   });
 
@@ -52,9 +44,7 @@ describe("hardware pointer layout", () => {
     expect(doubled.bitmapHeight - doubled.hotspotY).toBe(1);
     const retina = hardwareCursorLayout(downArrow, 4, 2);
     expect(retina).toMatchObject({ hotspotY: 38, drawY: 1, bitmapHeight: 77 });
-    expect(retina.height - retina.hotspotY).toBe(0.5);
-    // 左箭头的箭尖在第一列：热点就在最左一列。
-    expect(hardwareCursorLayout(leftArrow, 2, 1)).toMatchObject({ hotspotX: 0, drawX: 0 });
+    expect(retina.bitmapHeight - retina.hotspotY * 2).toBe(1);
   });
 
   it("keeps fractional scales inside the bitmap", () => {
@@ -62,46 +52,10 @@ describe("hardware pointer layout", () => {
     expect(layout.drawX + layout.drawWidth).toBeLessThanOrEqual(layout.bitmapWidth);
     expect(layout.drawY + layout.drawHeight).toBeLessThanOrEqual(layout.bitmapHeight);
     expect(Number.isInteger(layout.hotspotX) && Number.isInteger(layout.hotspotY)).toBe(true);
-    expect(layout.width).toBeCloseTo(layout.bitmapWidth / 1.25, 10);
   });
 });
 
-describe("hardware pointer placement limits", () => {
-  const viewport = { width: 1280, height: 800 };
-
-  it("accepts the cursor only while it stays inside the viewport with room to move", () => {
-    const layout = hardwareCursorLayout(hand, 2, 1);
-    expect(hardwareCursorFits({ x: 400, y: 300 }, viewport, layout, 1)).toBe(true);
-    // 手指朝右下伸出 42／44 px：离右缘或下缘不足这些再加余量，就交给精灵。
-    const rightmost = viewport.width - (layout.width - layout.hotspotX) - HARDWARE_CURSOR_EDGE_MARGIN;
-    expect(hardwareCursorFits({ x: rightmost, y: 300 }, viewport, layout, 1)).toBe(true);
-    expect(hardwareCursorFits({ x: rightmost + 1, y: 300 }, viewport, layout, 1)).toBe(false);
-    const lowest = viewport.height - (layout.height - layout.hotspotY) - HARDWARE_CURSOR_EDGE_MARGIN;
-    expect(hardwareCursorFits({ x: 400, y: lowest }, viewport, layout, 1)).toBe(true);
-    expect(hardwareCursorFits({ x: 400, y: lowest + 1 }, viewport, layout, 1)).toBe(false);
-    // 热点左边还有 6 px 图：再往左移动余量就会伸出视口。
-    expect(hardwareCursorFits({ x: layout.hotspotX + HARDWARE_CURSOR_EDGE_MARGIN, y: 300 }, viewport, layout, 1))
-      .toBe(true);
-    expect(hardwareCursorFits({ x: layout.hotspotX + HARDWARE_CURSOR_EDGE_MARGIN - 1, y: 300 }, viewport, layout, 1))
-      .toBe(false);
-  });
-
-  it("lets arrows whose tip is the hotspot reach the last pixel of the viewport", () => {
-    // 指针出不了视口，朝外的余量在边缘截止：战场贴着窗口时，边缘滚屏箭头一路都是系统游标。
-    expect(hardwareCursorFits({ x: 0, y: 300 }, viewport, hardwareCursorLayout(leftArrow, 2, 1), 1)).toBe(true);
-    expect(hardwareCursorFits({ x: 400, y: 799 }, viewport, hardwareCursorLayout(downArrow, 2, 1), 1)).toBe(true);
-    expect(hardwareCursorFits({ x: 400, y: 799.5 }, viewport, hardwareCursorLayout(downArrow, 4, 2), 2)).toBe(true);
-  });
-
-  it("refuses cursors larger than the browsers allow", () => {
-    const largest = hardwareCursorLayout({ width: 24, height: 24, hotspot: { x: 0, y: 0 } }, 5, 1);
-    expect(largest.width).toBeLessThanOrEqual(HARDWARE_CURSOR_MAX_SIZE);
-    expect(hardwareCursorFits({ x: 400, y: 300 }, viewport, largest, 1)).toBe(true);
-    const tooLarge = hardwareCursorLayout({ width: 24, height: 24, hotspot: { x: 0, y: 0 } }, 6, 1);
-    expect(tooLarge.width).toBeGreaterThan(HARDWARE_CURSOR_MAX_SIZE);
-    expect(hardwareCursorFits({ x: 400, y: 300 }, viewport, tooLarge, 1)).toBe(false);
-  });
-
+describe("web cursor scale", () => {
   it("treats only an unzoomed page as safe for the system cursor", () => {
     expect(pageLooksUnzoomed(1280, 1280)).toBe(true);
     // Windows 的窗口外框计入 outerWidth。

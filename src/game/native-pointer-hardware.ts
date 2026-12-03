@@ -1,25 +1,7 @@
 /**
- * 系统游标接手：画面内指针能交给宿主时，改由系统游标按游戏倍率显示同一帧。
- *
- * 画面内精灵（`native-pointer.ts`）是 DOM：指针事件对齐到画面更新才派发，改动还要经过样式、
- * 绘制、合成与呈现，屏幕上比系统游标晚两三帧，主线程忙时还会再停顿，玩家感觉“不跟手”。
- * 系统游标由操作系统直接画，没有这段延迟。这里把精灵用的同一帧按当前设备倍率画成 PNG
- * （锐利／整数模式最近邻，平滑模式双线性插值），用 `image-set()` 声明它的分辨率，系统游标
- * 因此和游戏像素同倍率；四周的透明边先裁掉，朝外的箭尖才能一路贴到视口边缘。
- *
- * 宿主游标有几条限制，任何一条不满足就照旧由精灵显示：
- * - Chromium 只接受完全落在可视视口内、边长不超过 128 DIP 的自定义游标
- *   （`third_party/blink/renderer/core/input/event_handler.cc` 的 `SelectCursor`），否则退回
- *   声明里的后备关键字；视口边缘附近因此改用精灵，后备写 `none`，越界那一下不会闪出系统箭头；
- * - Chromium 在派发 `pointermove` 之前就按旧样式选好了游标，这里改模式要到下一次指针事件才
- *   生效，所以离边缘还有 `HARDWARE_CURSOR_EDGE_MARGIN` 时就先交给精灵；
- * - 游标不随页面缩放放大：只有页面缩放为 100% 时 `devicePixelRatio` 才是屏幕倍率，PNG 才能
- *   和游戏像素同倍率。页面缩放读不到，只能用 `outerWidth` 与 `innerWidth` 是否相等来判断；
- * - Gecko 的 `outerWidth` 也按页面缩放换算，判断不出缩放，游标与缩放的关系也未核实；
- * - 录制模式要把指针录进画面，只能用精灵。
- *
- * 系统游标只负责表现，命中判定照旧由真实指针事件决定；它跟随设备像素移动，不像精灵那样
- * 先取整到逻辑像素。
+ * 按游戏倍率绘制系统游标。PNG 按画面实际占用的设备像素生成，`image-set()` 用宿主屏幕
+ * 倍率声明分辨率，因为游标本身不随页面缩放。浏览器在视口边缘拒绝大图时，CSS 游标列表
+ * 会继续尝试原尺寸图与系统光标，由宿主完成切换。
  */
 import {
   DIAGONAL_EDGE_SCROLL_CURSOR_ART,
@@ -36,29 +18,23 @@ import {
 } from "./staged-render-asset-cache";
 
 /** Chromium 与 WebKit 接受的自定义游标最大边长（DIP）。 */
-export const HARDWARE_CURSOR_MAX_SIZE = 128;
-
-/**
- * 预留的指针位移（CSS px）。模式切换晚一次事件才生效，这段余量让指针在那一次事件里
- * 不至于先越过 Chromium 的视口边界。
- */
-export const HARDWARE_CURSOR_EDGE_MARGIN = 8;
+const HARDWARE_CURSOR_MAX_SIZE = 128;
 
 /**
  * `outerWidth − innerWidth` 在这个范围内就当作页面缩放为 100%：Windows 的窗口外框计入
  * `outerWidth`（约 16 px），而最小一档缩放（90%／110%）在任何实际窗口宽度下都差得更多。
  */
-export const UNZOOMED_WINDOW_WIDTH_SLACK = 24;
+const UNZOOMED_WINDOW_WIDTH_SLACK = 24;
 
 /** 一帧指针图里要画出来的部分：不透明像素的外接框，并且一定包含热点像素。 */
-export interface PointerArtBox {
+interface PointerArtBox {
   readonly width: number;
   readonly height: number;
   /** 热点相对外接框左上角，逻辑像素。 */
   readonly hotspot: Readonly<{ x: number; y: number }>;
 }
 
-export interface HardwareCursorLayout {
+interface HardwareCursorLayout {
   /** PNG 尺寸，设备像素。 */
   readonly bitmapWidth: number;
   readonly bitmapHeight: number;
@@ -67,18 +43,15 @@ export interface HardwareCursorLayout {
   readonly drawY: number;
   readonly drawWidth: number;
   readonly drawHeight: number;
-  /** 写进 CSS 的热点，CSS px。Chromium 与 WebKit 都把热点存成整数。 */
+  /** 写进 CSS 的热点，以宿主逻辑像素计。Chromium 与 WebKit 都把热点存成整数。 */
   readonly hotspotX: number;
   readonly hotspotY: number;
-  /** 游标在页面上占的大小，CSS px。 */
-  readonly width: number;
-  readonly height: number;
 }
 
 /**
- * 按设备倍率（每逻辑像素几个设备像素）与分辨率（每 CSS px 几个设备像素）摆放 PNG。
+ * 按设备倍率（每游戏像素对应的设备像素数）与分辨率（每宿主逻辑像素对应的设备像素数）摆放 PNG。
  *
- * 热点必须是整数 CSS px，所以在左上补透明设备像素，让热点像素落在整数 CSS px 上；整数
+ * 热点必须是整数，所以在左上补透明设备像素，让热点像素落在宿主的整数逻辑像素上；整数
  * 倍率下 PNG 的每个逻辑像素仍是完整的方块。热点像素在外接框最远一列／行时（右箭头、下箭头
  * 与朝右下的斜箭头），取这个像素最远的设备像素作热点，否则游标比指针多伸出一个逻辑像素，
  * 箭尖贴着视口右缘或下缘时就会被 Chromium 拒绝；其他情况取像素左上角。
@@ -107,34 +80,7 @@ export function hardwareCursorLayout(
     drawHeight: y.draw,
     hotspotX: x.hotspot,
     hotspotY: y.hotspot,
-    width: x.bitmap / resolution,
-    height: y.bitmap / resolution,
   };
-}
-
-/**
- * Chromium 会不会接受这个位置上的游标，并且指针再朝任何方向移动 `HARDWARE_CURSOR_EDGE_MARGIN`
- * 仍然接受。指针不会越出视口，所以朝外的余量在视口边缘截止：热点就在箭尖的箭头因此能
- * 一直用到最边上一个像素。
- */
-export function hardwareCursorFits(
-  client: Readonly<{ x: number; y: number }>,
-  viewport: Readonly<{ width: number; height: number }>,
-  layout: HardwareCursorLayout,
-  resolution: number,
-): boolean {
-  if (layout.width > HARDWARE_CURSOR_MAX_SIZE || layout.height > HARDWARE_CURSOR_MAX_SIZE) return false;
-  const lastPixel = 1 / resolution;
-  const reach = (position: number, extent: number) => ({
-    low: Math.max(0, position - HARDWARE_CURSOR_EDGE_MARGIN),
-    high: Math.min(extent - lastPixel, position + HARDWARE_CURSOR_EDGE_MARGIN),
-  });
-  const x = reach(client.x, viewport.width);
-  const y = reach(client.y, viewport.height);
-  return x.low - layout.hotspotX >= 0
-    && y.low - layout.hotspotY >= 0
-    && x.high - layout.hotspotX + layout.width <= viewport.width
-    && y.high - layout.hotspotY + layout.height <= viewport.height;
 }
 
 /** 页面缩放是否为 100%；读不到窗口外框（嵌入框架、无头外壳）时当作不确定。 */
@@ -146,25 +92,14 @@ type ImageSetFunction = "image-set" | "-webkit-image-set";
 
 let imageSetFunction: ImageSetFunction | null | undefined;
 
-/** 这个引擎能不能用、该用哪个名字写 `image-set()` 游标；Gecko 一律不用。 */
+/** 这个引擎能用哪个名字写 `image-set()` 游标。 */
 function supportedImageSetFunction(): ImageSetFunction | undefined {
   if (imageSetFunction === undefined) {
-    const gecko = /\bFirefox\//u.test(navigator.userAgent);
     const supports = (name: ImageSetFunction) =>
       typeof CSS !== "undefined" && CSS.supports("cursor", `${name}(url("data:,") 2x) 1 1, none`);
-    imageSetFunction = gecko ? null : supports("image-set") ? "image-set" : supports("-webkit-image-set") ? "-webkit-image-set" : null;
+    imageSetFunction = supports("image-set") ? "image-set" : supports("-webkit-image-set") ? "-webkit-image-set" : null;
   }
   return imageSetFunction ?? undefined;
-}
-
-const captureMode = (): boolean =>
-  import.meta.env.MODE !== "release" && document.documentElement.dataset.capture === "true";
-
-/** 这次页面能不能用系统游标；不能时整页都用精灵。 */
-export function hardwareCursorAvailable(): boolean {
-  return !captureMode()
-    && supportedImageSetFunction() !== undefined
-    && pageLooksUnzoomed(window.outerWidth, window.innerWidth);
 }
 
 type OriginalPointerFrame = Exclude<BattlePointerCursor, DiagonalEdgeScrollCursor>;
@@ -310,13 +245,8 @@ onStagedRenderAssetsChanged(() => {
   if (artRequested && !art && !artPromise) requestPointerArt();
 });
 
-export interface HardwareCursorFrame {
-  readonly layout: HardwareCursorLayout;
-  /** 完整的 `cursor` 声明，含热点与后备关键字。 */
-  readonly cursor: string;
-}
-
-export type HardwareCursorSet = ReadonlyMap<BattlePointerCursor, HardwareCursorFrame>;
+/** 缩放后的游标图和热点；CSS 负责追加后备游标。 */
+export type HardwareCursorSet = ReadonlyMap<BattlePointerCursor, string>;
 
 /**
  * 最近用过的几种倍率。平滑／锐利模式拖动窗口时每一步都是新的小数倍率，只留最近几组，
@@ -345,11 +275,12 @@ export function hardwareCursorSet(
   const key = `${deviceScale}|${resolution}|${smooth ? "smooth" : "pixelated"}`;
   const cached = cursorSets.get(key);
   if (cached) return cached;
-  const frames = new Map<BattlePointerCursor, HardwareCursorFrame>();
+  const frames = new Map<BattlePointerCursor, string>();
   for (const frame of POINTER_FRAMES) {
     const source = art.get(frame);
     if (!source) return undefined;
     const layout = hardwareCursorLayout(source, deviceScale, resolution);
+    if (Math.max(layout.bitmapWidth, layout.bitmapHeight) > HARDWARE_CURSOR_MAX_SIZE * resolution) continue;
     const canvas = document.createElement("canvas");
     canvas.width = layout.bitmapWidth;
     canvas.height = layout.bitmapHeight;
@@ -358,10 +289,7 @@ export function hardwareCursorSet(
     context.imageSmoothingEnabled = smooth;
     context.drawImage(source.canvas, layout.drawX, layout.drawY, layout.drawWidth, layout.drawHeight);
     const url = canvas.toDataURL("image/png");
-    frames.set(frame, {
-      layout,
-      cursor: `${imageSet}(url("${url}") ${resolution}x) ${layout.hotspotX} ${layout.hotspotY}, none`,
-    });
+    frames.set(frame, `${imageSet}(url("${url}") ${resolution}x) ${layout.hotspotX} ${layout.hotspotY}`);
   }
   if (cursorSets.size >= CURSOR_SET_CACHE_LIMIT) {
     const oldest = cursorSets.keys().next().value;

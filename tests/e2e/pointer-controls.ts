@@ -1,9 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
 /**
- * 画面内指针（`src/game/native-pointer.ts`）在视口边缘等系统游标接不了手的地方是逻辑画面
- * 里的真实 DOM 精灵，会跟着截图一起被拍下来。逐像素比对前先把指针移到画面下方的宿主区域，
- * 精灵收起、交回宿主游标，比对的就只有游戏画面本身。
+ * 录制与触控笔的画面内精灵会跟着截图一起被拍下来。把指针移到宿主区域可直接比对游戏画面。
  */
 export async function parkPointerOutsideScreen(
   page: Page,
@@ -47,7 +45,7 @@ export async function readHardwarePointer(
   if (!Number.isInteger(deviceScale)) throw new Error(`readHardwarePointer needs an integer scale, got ${deviceScale}`);
   return target.evaluate(async (element, { frame, hotspot, deviceScale }) => {
     const value = getComputedStyle(element).cursor;
-    const declared = /^(?:-webkit-)?image-set\(url\("([^"]+)"\) ([\d.]+)dppx\) (\d+) (\d+), none$/u.exec(value);
+    const declared = /^(?:-webkit-)?image-set\(url\("([^"]+)"\) ([\d.]+)dppx\) (\d+) (\d+), /u.exec(value);
     if (!declared) throw new Error(`not a hardware pointer: ${value.slice(0, 120)}`);
     const screen = element.closest<HTMLElement>(".logical-screen");
     if (!screen) throw new Error("the target is not inside a logical screen");
