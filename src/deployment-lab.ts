@@ -67,7 +67,7 @@ const destroyUi = mountDeploymentUi(uiRoot, session, {
 const game = startDeploymentPhaser(session);
 const destroyScaling = configureGameScaling(viewport, screen, {
   originalDebugToggle: false,
-  ruleOptionToggles: false,
+  ruleOptionToggles: [],
 });
 uiRoot.focus({ preventScroll: true });
 

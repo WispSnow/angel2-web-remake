@@ -860,7 +860,7 @@ if (capture) {
 configureGameScaling(
   required<HTMLElement>("#combat-lab-viewport"),
   required<HTMLElement>("#combat-lab-screen"),
-  { originalDebugToggle: false, ruleOptionToggles: false },
+  { originalDebugToggle: false, ruleOptionToggles: [] },
 );
 updateToggleLabel();
 requestAnimationFrame(tick);

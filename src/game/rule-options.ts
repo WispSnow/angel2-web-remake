@@ -15,6 +15,9 @@ import type { BattleRuleOptions } from "./simulation/rule-options";
  * 和「原版Debug」一樣是按瀏覽器保存的宿主偏好，隨時可以切換；不同的是它們會改變結算，
  * 所以控制器在重建本關（`REMAKE-215`）與交給戰鬥物件的規則（`REMAKE-216`）裡讀這裡的值。
  * 模擬層本身不讀這個模組：它只收控制器給的 `BattleRuleOptions`。
+ *
+ * `REMAKE-222`：競技場、全職業對陣場與轉職實驗室的獨立戰鬥也讀「原版冰雪」，選單上同樣
+ * 列出這一個開關，方便測試；「敗退保留經驗」只作用於重建戰役關卡，實驗室不列。
  */
 
 export type RuleOptionId = keyof RulePreferences;
@@ -47,6 +50,12 @@ export const RULE_OPTION_DESCRIPTIONS: readonly RuleOptionDescription[] = [
       + "破邪可以解冰。打開後改用原版機制——原版明顯過強、不平衡。",
   },
 ];
+
+/** 正式戰役表面列出的開關：兩個都列。 */
+export const CAMPAIGN_RULE_OPTION_IDS: readonly RuleOptionId[] = RULE_OPTION_DESCRIPTIONS.map(({ id }) => id);
+
+/** `REMAKE-222`：獨立戰鬥（競技場與各對陣實驗室）只列會進入戰鬥結算的「原版冰雪」。 */
+export const STANDALONE_BATTLE_RULE_OPTION_IDS: readonly RuleOptionId[] = ["originalIce"];
 
 const listeners = new Set<(options: Readonly<RulePreferences>) => void>();
 let current: RulePreferences | undefined;

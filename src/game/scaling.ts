@@ -7,6 +7,7 @@ import {
   computeDesktopIntegerWindowTarget,
   initializeDesktopRuntime,
 } from "./desktop-runtime";
+import { CAMPAIGN_RULE_OPTION_IDS, type RuleOptionId } from "./rule-options";
 import { LOGICAL_SCREEN_HEIGHT, LOGICAL_SCREEN_WIDTH } from "./scaling-constants";
 import { mountNativePointer } from "./native-pointer";
 
@@ -79,10 +80,10 @@ export interface GameScalingOptions {
    */
   readonly originalDebugToggle?: boolean;
   /**
-   * `REMAKE-215`／`REMAKE-216` 的懷舊規則開關（敗退保留經驗、原版冰雪）。和「原版Debug」
-   * 一樣只屬於正式戰役表面：競技場與實驗室一律用複刻規則。
+   * 要列出的 `REMAKE-215`／`REMAKE-216` 懷舊規則開關（敗退保留經驗、原版冰雪），預設兩個都列。
+   * 競技場與對陣實驗室的獨立戰鬥只列「原版冰雪」（`REMAKE-222`），沒有戰鬥的實驗室傳空列表。
    */
-  readonly ruleOptionToggles?: boolean;
+  readonly ruleOptionToggles?: readonly RuleOptionId[];
 }
 
 export function configureGameScaling(
@@ -94,7 +95,7 @@ export function configureGameScaling(
   // 頁面上沒有畫面外的宿主列：設定、暫停與參考面板都收在畫面右下角的選單入口裡。
   const unmountHostMenu = mountHostMenu(screen, {
     originalDebugToggle: options.originalDebugToggle !== false,
-    ruleOptionToggles: options.ruleOptionToggles !== false,
+    ruleOptionToggles: options.ruleOptionToggles ?? CAMPAIGN_RULE_OPTION_IDS,
     interfaceZoom: desktop,
   });
   restoreInterfaceZoomOnce();

@@ -68,7 +68,7 @@ import {
 } from "./original-debug-mode";
 import { battleRuleOptionsFrom, ruleOptions } from "./rule-options";
 import { stageEntryWithAttemptGrowth } from "./simulation/retry-growth";
-import { DEFAULT_BATTLE_RULE_OPTIONS, iceShielded } from "./simulation/rule-options";
+import { iceShielded } from "./simulation/rule-options";
 import {
   cameraContains,
   cameraFocusForOrigin,
@@ -1379,13 +1379,12 @@ export class GameController {
   }
 
   /**
-   * `REMAKE-216`：把宿主選單目前的規則選項交給戰鬥模擬。只有正式戰役（含調試中心的夾具）
-   * 跟著選單走；競技場與各實驗室是內存測試場，選單上也沒有這兩個開關，一律用複刻規則。
+   * `REMAKE-216`：把宿主選單目前的規則選項交給戰鬥模擬。`REMAKE-222` 起競技場、全職業對陣場
+   * 與轉職實驗室的獨立戰鬥也跟著「原版冰雪」走，方便測試兩種冰雪；「敗退保留經驗」不進戰鬥物件，
+   * 只在重建戰役關卡時另外讀取。
    */
   private applyRuleOptions(): void {
-    this.currentBattle.setRules(this.campaignPersistenceEnabled
-      ? battleRuleOptionsFrom(ruleOptions())
-      : DEFAULT_BATTLE_RULE_OPTIONS);
+    this.currentBattle.setRules(battleRuleOptionsFrom(ruleOptions()));
   }
 
   /** 玩家在宿主選單切換開關後由介面層呼叫：下一次判定與結算立即改用新規則。 */

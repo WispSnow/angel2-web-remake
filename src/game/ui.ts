@@ -75,7 +75,11 @@ import {
   onOriginalDebugModeChange,
   originalDebugHotkey,
 } from "./original-debug-mode";
-import { onRuleOptionsChange } from "./rule-options";
+import {
+  CAMPAIGN_RULE_OPTION_IDS,
+  onRuleOptionsChange,
+  STANDALONE_BATTLE_RULE_OPTION_IDS,
+} from "./rule-options";
 import { mountOriginalDebugUi, ORIGINAL_DEBUG_UI_MARKUP } from "./original-debug-ui";
 import {
   isKeyboardCancel,
@@ -2103,11 +2107,14 @@ export function mountUi(root: HTMLElement, controller: GameController, audio: Au
   render();
   const stopScaling = configureGameScaling(required(root, "#game-viewport"), screen, {
     originalDebugToggle: controller.isCampaignPersistenceEnabled,
-    ruleOptionToggles: controller.isCampaignPersistenceEnabled,
+    // REMAKE-222: standalone lab battles list only 原版冰雪; retry growth needs a campaign stage.
+    ruleOptionToggles: controller.isCampaignPersistenceEnabled
+      ? CAMPAIGN_RULE_OPTION_IDS
+      : STANDALONE_BATTLE_RULE_OPTION_IDS,
   });
   // 開關是宿主偏好，不經控制器；切換時重畫一次，讓第 37 關的顯形與熱鍵狀態立即生效。
   const stopOriginalDebugSubscription = onOriginalDebugModeChange(() => controller.emit());
-  // REMAKE-216：懷舊規則選項同樣在宿主選單切換，戰鬥物件要立刻拿到新規則。
+  // REMAKE-216：懷舊規則選項同樣在宿主選單切換，戰鬥物件要立刻拿到新規則（REMAKE-222 起含獨立戰鬥）。
   const stopRuleOptionsSubscription = onRuleOptionsChange(() => controller.syncRuleOptions());
   const stopGamepad = bindGamepad(controller, {
     onInput: () => {

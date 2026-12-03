@@ -125,10 +125,10 @@ export interface HostMenuOptions {
   /** `REMAKE-174` 的「原版Debug」只屬於正式遊戲表面；實驗室不掛。 */
   readonly originalDebugToggle: boolean;
   /**
-   * `REMAKE-215`／`REMAKE-216` 的懷舊規則開關同樣只屬於正式戰役表面：競技場與實驗室是
-   * 內存測試場，一律用複刻規則，掛上去只會讓人以為那裡也吃這兩個開關。
+   * 要列出的 `REMAKE-215`／`REMAKE-216` 懷舊規則開關：正式戰役兩個都列；競技場與對陣實驗室的
+   * 獨立戰鬥只列「原版冰雪」（`REMAKE-222`）；沒有戰鬥的實驗室一個都不列，免得讓人以為那裡也吃這些開關。
    */
-  readonly ruleOptionToggles: boolean;
+  readonly ruleOptionToggles: readonly RuleOptionId[];
   /** 桌面版才有「介面縮放」：網頁版用瀏覽器自己的縮放。 */
   readonly interfaceZoom: boolean;
 }
@@ -178,7 +178,7 @@ const menuRows = (options: HostMenuOptions): readonly MenuRow[] => [
   ...(options.interfaceZoom
     ? [{ id: "interface-zoom", label: "介面縮放", kind: "choice", choice: INTERFACE_ZOOM_CHOICE } as const]
     : []),
-  ...(options.ruleOptionToggles ? RULE_OPTION_ROWS : []),
+  ...RULE_OPTION_ROWS.filter(({ id }) => options.ruleOptionToggles.some((option) => RULE_ROW_IDS[option] === id)),
   ...HOST_OVERLAYS.map(({ id, label, hint }) => ({ id, label, kind: "overlay", hint } as const)),
   ...(options.originalDebugToggle
     ? [{ id: "original-debug", label: "原版Debug", kind: "toggle", toggle: ORIGINAL_DEBUG_TOGGLE } as const]
