@@ -141,6 +141,13 @@ gh run list --workflow desktop-windows.yml
 gh run download <run-id> --name <artifact-name>
 ```
 
+下载下来的东西按版本统一放在被忽略的 `artifacts/windows/<x.y.z>/`，目录里只有发给玩家的文件：
+`Angel2 Web Remake_<x.y.z>_x64-setup.exe`、它的 `.sha256`，以及有素材 zip 的版本的
+`angel2-assets-<x.y.z>.zip` 与 `.zip.sha256`，都平放在版本目录下。`gh run download` 默认会套一层
+`angel2-windows-x64-<commit>/`，先拍平再放进去。同一版本重新构建时，只保留最终发给玩家的那一份。
+`artifacts/` 下另外只有 `playwright/`：视觉审计截图（`pnpm test:e2e:visual`）写在这里，可以随时重新生成。
+临时脚本与实验输出放在 `tmp/` 或会话的临时目录，不要放进 `artifacts/`。
+
 桌面包至少要在 Windows 上检查：标题至进关资源加载、地图与全景 WebGL、音乐／音效激活、
 自由拖动和最大化／全屏下的等比自适应、「整數倍」退出系统占用尺寸后自动贴合外部窗口、跨不同
 DPI 显示器、键鼠／手柄、存档重启保留、备份导入导出与单槽删除、安装升级和卸载。Mac 上的浏览器

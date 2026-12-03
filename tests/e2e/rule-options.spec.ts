@@ -59,7 +59,7 @@ test("the corner menu offers both nostalgia switches, off by default and remembe
   await expect(iceRow(page)).toHaveAttribute("aria-checked", "true");
   await expect(description).toContainText("原版機制明顯過強、不平衡");
   expect(await storedRules(page)).toEqual({ keepFailedAttemptGrowth: true, originalIce: true });
-  await captureVisualAudit(page.getByTestId("host-menu"), { path: "artifacts/rule-options/host-menu.png" });
+  await captureVisualAudit(page.getByTestId("host-menu"), { path: "artifacts/playwright/rule-options-host-menu.png" });
 
   await page.reload();
   await expect(page.getByTestId("startup-screen")).toBeVisible();
@@ -116,7 +116,7 @@ test("an arena battle follows 原版冰雪: the outer ring stays and freezes, an
   await openHostMenu(page);
   await expect(keepRow(page)).toHaveCount(0);
   await expect(iceRow(page)).toHaveAttribute("aria-checked", "false");
-  await captureVisualAudit(page.getByTestId("host-menu"), { path: "artifacts/rule-options/arena-host-menu.png" });
+  await captureVisualAudit(page.getByTestId("host-menu"), { path: "artifacts/playwright/rule-options-arena-host-menu.png" });
   await resumeFromHostMenu(page);
   await setOriginalIceFromMenu(page, true);
 
@@ -199,7 +199,7 @@ test("原版冰雪 previews one band and pushes in the fixed native order", asyn
   await expect(page.getByTestId("ice-cast-summary")).not.toContainText("黃圈只推開");
   // The full sentence (title / accessible name) follows the switch too.
   await expect(page.getByTestId("ice-cast-summary")).toHaveAttribute("aria-label", /範圍內的敵軍都會被冰封/u);
-  await captureVisualAudit(page.getByTestId("game-screen"), { path: "artifacts/rule-options/original-ice-preview.png" });
+  await captureVisualAudit(page.getByTestId("game-screen"), { path: "artifacts/playwright/rule-options-original-ice-preview.png" });
 
   const before = await iceState(page);
   const target = before.units.find(({ id }) => id === "2:45");
