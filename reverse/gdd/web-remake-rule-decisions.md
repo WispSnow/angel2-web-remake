@@ -4554,6 +4554,93 @@ AI 只会「原地罚站」，而不是像原版那样休息回血。复核确�
 豁免判据或低于 20% 的脱离规则，必须声明新的规则身份。本决定不改变玩家手动操作、休息恢复量、
 动作合法性、伤害、经验、胜负条件或任何冻结边界。
 
+### REMAKE-146：敌方阶段入口清除 side 2 行动位
+
+> **本条于 2026-12-08 补记。** 决定与实现于 2026-09-10 落地（提交 `26d5dc9b`），当时只写进
+> `planning/STATUS.md`、关卡合同与存档迁移注释，漏登本日志。以下按当时记录与现行代码整理，
+> 不是新决定。
+
+`[OF]` 原版敌方封装器 `1000:14A6` 先选择 side 2、清除敌方行动位，再运行敌方 AI（标准阶段顺序
+第 6 条，见 [`../notes/turn-action-system.md`](../notes/turn-action-system.md)）。复刻此前只在
+`startNextRound` 清行动位，漏了这一步。
+
+用户于 2026-09-10 试玩反馈第 20 关妖龍「被围之后有概率整轮不动（第 1 回合）」。复现确认与围不围
+无关：`stage-20-dragon-arrival` 与其余 `story-reinforcements` 一样按默认写入 `80h` 行动位，于是妖龍
+在第 1 个敌方阶段被 `enemyActionOrder` 直接跳过——没有消息、没有动画，整轮空过。
+
+`stableRemake` 与 `legacyStrict` 一致规定：
+
+- `Stage0Battle.beginEnemyPhase()` 进入敌方阶段时先 `clearActionState(2)`；覆写该方法的关卡战斗
+  类都经 `super` 走到这一步（第 1 关的覆写当时补上了 `super` 调用）；
+- 控制器只保留 side 1 在 `1000:147E` 的清位边界（side 1 冰封禁用数组共用同一边界），原先把行动位
+  与冰雪禁用数组混为一谈的注释一并改正；
+- 正常对局没有差别：回合推进本来就清双方行动位，只有在玩家阶段拿到 `80h` 的 side 2 单位（剧情
+  增援写入的单位）受影响。第 20 关妖龍仍带已行動徽章登场，但会在第 1 个敌方阶段照常出手（见
+  [`stage-20.md`](../../design/remake-gdd/vertical-slices/stage-20.md) 与
+  [`stage-21.md`](../../design/remake-gdd/vertical-slices/stage-21.md)）。
+
+保存身份升级为 v113／`enemy-phase-action-bits-1`。合法 v112 战中档与完成档无损迁移：行动位仍从
+存档棋盘读出，读档后的下一个敌方阶段入口才按新口径清除。
+
+回归证据：`battle.test.ts`「clears the side-2 action bits when the enemy phase opens」（side 1 不受
+影响）、`save.test.ts` 的 v112 迁移用例，以及 `stage20.spec.ts` 的 `S20-C/D` 在真实部署流程里断言
+第 1 个敌方阶段妖龍施放 `WD`、我方总生命下降（去掉修复即失败）。
+
+本决定不改变 AI 的选择方式、动作规则、伤害、经验、PRNG 或任何冻结边界。
+
+### REMAKE-147：场景按剧情增援可能带进来的职业预载我方棋子图
+
+> **本条于 2026-12-08 补记。** 决定与实现于 2026-09-10 落地（提交 `26d5dc9b`），当时只写进
+> `planning/STATUS.md` 与关卡合同，漏登本日志。以下按当时记录与现行代码整理，不是新决定。
+
+`[DD]` 用户于 2026-09-10 反馈第 21 关开场四名斥候都画成绿框缺图方块。`BattleScene.preload` 只按
+当前在场的 side 1 单位准备我方棋子图，而第 21 关开局棋盘为空：妮雅、希蜜、葛蒂拉斯、蘇蘭達由
+`stage-21-scouts-arrive` 在场景建立之后写入，职业又来自战役名册（`classSource: campaign-roster`）
+而不是关卡资料，四人因此全部落在 Phaser 的 `__MISSING` 纹理上。
+
+两套规则集一致规定：
+
+- `GameController.currentAllyMapClassIds` 按与 `runStoryReinforcements` 相同的解析顺序
+  （`forcedClassId` → 现有单位 → 名册槽）合并「在场单位 ∪ 剧情增援 ∪ 形态转换」的我方职业，
+  `BattleScene` 改用它预载我方棋子图；资源门本来就按名册备妥这些图，没有新增下载；
+- 新增逐关不变式：场景会排程的我方棋子图必须落在「名册转职闭包 ∪ 本关 `unitSprites`」之内。它
+  顺带查出场景 42 传送门的旧漏洞：維絲塔以女帝登场，女帝不在任何名册里，`STAGE42_ASSETS.unitSprites`
+  又是空的，她的棋子图从未进过资源包；现已逐字登记 `ally-empress` 并重跑
+  `pnpm content:resource-manifest`（见 [`stage-05.md`](../../design/remake-gdd/vertical-slices/stage-05.md)）。
+
+本条只改变资源预载，不触及模拟结果、随机序列、存档语义或战役内容，因此不升级保存身份。
+
+回归证据：`stage-runtime.test.ts`「stages an ally figure for every class its scene can put on the
+board」逐关检查上述不变式；`stage21.spec.ts` 的 `S21-A–D` 逐单位断言
+`data-unit-texture-by-id === ally-<职业>`（去掉修复即读到四个 `__MISSING`）。
+
+### REMAKE-148：第 20／22 关预载 `WD` 图集，AI 动作失败兜底不再卡死敌方阶段
+
+> **本条于 2026-12-08 补记。** 决定与实现于 2026-09-10 落地（提交 `26d5dc9b`），当时只写进
+> `planning/STATUS.md` 与关卡合同，漏登本日志。以下按当时记录与现行代码整理，不是新决定。
+
+`[DD]` 用户于 2026-09-10 反馈第 22 关妖龍说完「看我的雷電魔法」就死机，右上角显示「妖龍的特殊
+行動已失效，改為待命」，普通攻击正常。复现确认第 22 关的 `mapPresentationActionIds` 用的是不含
+`wd` 的通用表，而妖龍由回合 1 事件在场景预载之后写入棋盘，图集无法补载：第一帧 `map-wd-0` 取不到
+图集帧就抛出，控制器的 `catch` 吞掉异常改记待命，但 `specialActionPresentation` 仍留着——之后每次
+`emit` 重画同一帧再抛一次，敌方阶段的 promise 挂掉，画面永久停住。
+
+两套规则集一致规定：
+
+- 第 20／22 关共用 `stage-runtime.ts` 的 `WD_MAP_ACTION_IDS`，在通用地图动作表之外加上 `wd`。妖龍
+  能登场的关卡都必须预载该图集，包括由剧情增援在场景预载之后写入的情形（见
+  [`stage-22.md`](../../design/remake-gdd/vertical-slices/stage-22.md)）；
+- 控制器的 AI 动作失败兜底同时清除 `specialActionPresentation` 与技术台词，并以 `console.error`
+  报出原因。计划动作在提交前合法地变为非法时仍记为待命，但资源或规则缺陷不再变成静默卡死。
+
+本条只改变资源预载与失败兜底，不改变妖龍的 `WD` 规则、AI 选择、PRNG 或存档语义，因此不升级
+保存身份。
+
+回归证据：`stage-runtime.test.ts`「preloads a map-action atlas for every action its reachable units
+can present」逐关按可登场单位校验地图动作图集（从第 22 关拿掉 `wd` 即报出缺图集的关卡与职业，纯过场
+施法者逐关登记为例外）；当时在浏览器复跑第 22 关调试玩家场景四个回合，第 3 回合 `WD` 正常演出、零
+`pageerror`、阶段继续（修复前第 3 回合必卡）。
+
 ### REMAKE-149：水戰士射击改读弓兵的射击地形表，越过崖壁、深水与天空
 
 `[OF]` 原版射击范围由 `1000:3FA8` 的模式 2 建立，只有地形规则 `0/99` 阻断传播
@@ -4766,6 +4853,40 @@ Mod 若改变本关生成回合、格位、候选槽、职业、占格规则、�
 `legacyStrict` 与 `stableRemake` 一致，不保留原版“占格整轮跳过”；玩家可见说明收录于「複刻說明」的
 Bug 修復分页。Mod 若改变落点度量、同距离次序、可进入判据或整轮跳过口径，必须声明新的规则身份。本决定不改变第 4 关双格各自占格跳过、第 11 关原版逐格回退找空格，
 或任何冻结边界。
+
+### REMAKE-155：分裂水戰士逐格承受祈禱，施法者只行动一次
+
+> **本条于 2026-12-08 补记。** 决定与实现于 2026-09-15 落地（提交 `309e7133`），当时写进
+> `planning/STATUS.md`、[`technique-oj-prayer.md`](../../design/remake-gdd/systems/technique-oj-prayer.md)
+> 与 `BAT-023` 的补记，漏登本日志；`REMAKE-156` 正文已引用本编号。以下按当时记录与现行代码整理，
+> 不是新决定。
+
+`[OF]` 原版祈禱按格结算：每个通过随机门的格经 `1000:5963 → 0000:5058` 重新解析同一单位记录，生命
+分支 `1000:5B4D` 读当前生命再封顶，经验与攻防状态经共用写入口叠加（`BAT-023`）。分裂水戰士的各格
+共用一份记录，因此同组多格命中时结果逐格累积。
+
+用户于 2026-09-15 反馈祈禱之后偶尔祈導師还能再行动，一回合能祈禱 2～3 次。触发条件是场上有已分裂
+的我方水戰士，且同组至少两个分裂格通过随机门、结果确实改变了共享记录（两格约 1/4、三格约 1/2、
+四格约 11/16；满血治疗之类无变化的结果除外）。复刻逐格提交，但每格准备时各取一份战场快照；前一格
+提交后共享的生命／经验／状态已同步到全组，后一格（或结束时已结算的前一格）就与自己的快照对不上，
+`commitPreparedPrayerOutcome`／`completePreparedPrayer` 抛出 `stale prepared prayer action`。控制器的
+`catch` 只清忙碌与演出，已结算的结果与已推进的 PRNG 留在战场上，施法者却没有被标为已行动。
+
+`stableRemake` 与 `legacyStrict` 一致规定：
+
+- `resolve.ts` 的 `preparePrayer` 让同组后一格从前一格的准备结果出发：生命按剩余缺口封顶、经验
+  相加、攻防提升仍为 3；
+- `battle.ts` 的 `preparedPrayerMatchesBoard` 按水戰士根槽核对全组最近一次结算，控制器逐格表现
+  改从战场读取显示生命；
+- PRNG 调用次数不变，非分裂单位的准备与提交结果完全相同；施法者照常只行动一次。
+
+准备中的祈禱不入档（忙碌期间不能保存），修复只改变原先必然中途抛错的路径，因此不升级保存身份。
+
+回归证据：`actions.test.ts`「caps each split water-warrior body's heal against the life the body
+before it left」与「stacks experience and status words from every split body before spending the
+action」（修复前均失败）；`arena-buffs.spec.ts`「OJ over a split water warrior stacks every body on
+the shared record and spends the caster once」断言共享记录、PRNG +7、两格显示同一生命、施法者已
+行动且再选只提示「此單位本回合已行動。」。
 
 ### REMAKE-156：祈禱生命结果按显示的抽取量恢复
 
