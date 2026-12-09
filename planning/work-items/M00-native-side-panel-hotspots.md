@@ -12,7 +12,7 @@
 
 把原版战场右上角 `160×149` 战术桌恢复为可发现、可验证的鼠标功能入口，同时保留 Web 版键盘、系统菜单和无障碍入口。热点只负责触发语义动作；模拟、存档、音频和表现状态继续由各自系统持有。
 
-![原版战术桌](../../public/assets/original/tactical-panel.png)
+原版战术桌素材在 `public/assets/original/tactical-panel.png`，属于原版素材包，仓库不分发；按 [README「获取原版素材」](../../README.md#获取原版素材) 装好素材包后才能查看。
 
 ## 证据边界
 
