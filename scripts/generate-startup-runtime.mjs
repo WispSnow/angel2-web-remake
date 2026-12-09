@@ -248,7 +248,7 @@ const generatedSources = Object.entries(inputPaths).map(([id, file]) => ({
   bytes: buffers[id].length,
 }));
 const identityHash = createHash("sha256");
-identityHash.update("stableRemake\0REMAKE-102\0");
+identityHash.update("stableRemake\0REMAKE-225\0");
 for (const source of generatedSources) identityHash.update(`${source.path}\0${source.sha256}\n`);
 const identity = `startup/evidence-${identityHash.digest("hex")}`;
 
